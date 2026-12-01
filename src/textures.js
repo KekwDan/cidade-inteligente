@@ -9,6 +9,7 @@ export const TILE = {
   lot: 8,
   ground: 12,
   sand: 6,
+  boardwalk: 4,
 };
 
 function createCanvas(size) {
@@ -138,6 +139,114 @@ function createGroundCanvas(seed) {
   return canvas;
 }
 
+// Lona do circo: listras verticais que, no cone, saem radiais.
+function createCircusCanvas() {
+  const width = 256;
+  const height = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+
+  const colors = ['#b8473f', '#efe4d3'];
+  const stripes = 8;
+  const step = width / stripes;
+  for (let i = 0; i < stripes; i += 1) {
+    ctx.fillStyle = colors[i % 2];
+    ctx.fillRect(i * step, 0, step + 1, height);
+  }
+
+  const shading = ctx.createLinearGradient(0, 0, 0, height);
+  shading.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
+  shading.addColorStop(0.55, 'rgba(0, 0, 0, 0)');
+  shading.addColorStop(1, 'rgba(0, 0, 0, 0.18)');
+  ctx.fillStyle = shading;
+  ctx.fillRect(0, 0, width, height);
+
+  return canvas;
+}
+
+// Fachada: uma janela por repetição (≈3,2 m de largura por pavimento). A cor
+// de cada prédio vem das vertex colors, então a textura fica neutra.
+function createFacadeCanvas(seed) {
+  const size = 256;
+  const canvas = createCanvas(size);
+  const ctx = canvas.getContext('2d');
+  const random = mulberry32(seed);
+
+  ctx.fillStyle = '#f2eee5';
+  ctx.fillRect(0, 0, size, size);
+  paintGrain(ctx, size, random, 8);
+
+  const wx = size * 0.24;
+  const wy = size * 0.18;
+  const ww = size * 0.52;
+  const wh = size * 0.56;
+
+  const glass = ctx.createLinearGradient(wx, wy, wx + ww, wy + wh);
+  glass.addColorStop(0, '#5d6d7a');
+  glass.addColorStop(0.55, '#3d4a55');
+  glass.addColorStop(1, '#2e3942');
+  ctx.fillStyle = glass;
+  ctx.fillRect(wx, wy, ww, wh);
+
+  ctx.strokeStyle = '#cfc7b8';
+  ctx.lineWidth = 7;
+  ctx.strokeRect(wx, wy, ww, wh);
+  ctx.beginPath();
+  ctx.moveTo(wx + ww / 2, wy);
+  ctx.lineTo(wx + ww / 2, wy + wh);
+  ctx.moveTo(wx, wy + wh * 0.45);
+  ctx.lineTo(wx + ww, wy + wh * 0.45);
+  ctx.stroke();
+
+  ctx.fillStyle = '#ded7c9';
+  ctx.fillRect(wx - 8, wy + wh, ww + 16, 9);
+
+  return canvas;
+}
+
+// Deck do calçadão: tábuas corridas no sentido do passeio, com juntas curtas
+// alternadas para a madeira não parecer uma peça única.
+function createBoardwalkCanvas(seed) {
+  const size = 512;
+  const canvas = createCanvas(size);
+  const ctx = canvas.getContext('2d');
+  const random = mulberry32(seed);
+  const planks = 14;
+  const step = size / planks;
+
+  ctx.fillStyle = '#9a6f47';
+  ctx.fillRect(0, 0, size, size);
+
+  for (let i = 0; i < planks; i += 1) {
+    const tone = Math.round((random() - 0.5) * 28);
+    ctx.fillStyle = `rgb(${154 + tone}, ${110 + Math.round(tone * 0.8)}, ${70 + Math.round(tone * 0.6)})`;
+    ctx.fillRect(0, i * step, size, step);
+  }
+
+  paintGrain(ctx, size, random, 16);
+
+  ctx.strokeStyle = 'rgba(58, 38, 22, 0.5)';
+  ctx.lineWidth = 3;
+  for (let i = 0; i < planks; i += 1) {
+    const y = i * step;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(size, y);
+    ctx.stroke();
+
+    const joint = i % 2 === 0 ? size * 0.5 : size * 0.17;
+    ctx.beginPath();
+    ctx.moveTo(joint, y);
+    ctx.lineTo(joint, y + step);
+    ctx.stroke();
+  }
+
+  paintBlotches(ctx, size, random, 8, '68, 44, 26', 0.1);
+  return canvas;
+}
+
 function createSandCanvas(seed) {
   const size = 512;
   const canvas = createCanvas(size);
@@ -260,6 +369,13 @@ export function createCityTextures(renderer) {
     lot: fromCanvas(createLotCanvas(CITY.seed + 33)),
     ground: fromCanvas(createGroundCanvas(CITY.seed + 44)),
     sand: fromCanvas(createSandCanvas(CITY.seed + 55)),
+    boardwalk: fromCanvas(createBoardwalkCanvas(CITY.seed + 77)),
+    facade: fromCanvas(createFacadeCanvas(CITY.seed + 88)),
+    circus: (() => {
+      const texture = fromCanvas(createCircusCanvas());
+      texture.repeat.set(5, 1);
+      return texture;
+    })(),
     waterNormal: normalFromCanvas(createWaterNormalCanvas(CITY.seed + 66)),
     foam: fromCanvas(createFoamCanvas()),
   };

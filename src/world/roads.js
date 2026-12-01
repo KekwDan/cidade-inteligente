@@ -15,7 +15,6 @@ const DASH = { on: 3, off: 3 };
 const ZEBRA_DEPTH = 3;
 const ZEBRA_WIDTH = 0.45;
 const ZEBRA_STEP = 1;
-const ZEBRA_GAP = 0.9;
 
 function lineRect(axis, perpendicular, stroke, middle, length) {
   return axis === 'z'
@@ -61,29 +60,37 @@ export function createRoadNetwork(layout, textures) {
   // --- Pintura viária -------------------------------------------------------
   const white = [];
   const yellow = [];
-  const halfRoad = layout.roadWidth / 2;
 
   for (const segment of layout.roadSegments) {
-    const { axis, offset, from, to } = segment;
+    const { axis, offset, width, kind } = segment;
+
+    // Vielas e becos não têm sinalização: são ruas de serviço.
+    if (kind === 'lane' || kind === 'alley') continue;
+
+    // Os trechos das pontas vêm no sentido para fora da cidade.
+    const from = Math.min(segment.from, segment.to);
+    const to = Math.max(segment.from, segment.to);
+    if (to - from < 0.5) continue;
+
+    const half = width / 2;
 
     // Eixo central: duas linhas amarelas contínuas
     pushLine(yellow, axis, offset - CENTER_OFFSET, LINE_WIDTH, from, to);
     pushLine(yellow, axis, offset + CENTER_OFFSET, LINE_WIDTH, from, to);
 
-    // Divisão entre as duas faixas de cada sentido
-    pushLine(white, axis, offset - layout.laneWidth, LINE_WIDTH, from, to, DASH);
-    pushLine(white, axis, offset + layout.laneWidth, LINE_WIDTH, from, to, DASH);
+    // Avenidas têm duas faixas por sentido, separadas por tracejado.
+    if (width >= 12) {
+      pushLine(white, axis, offset - layout.trafficLane, LINE_WIDTH, from, to, DASH);
+      pushLine(white, axis, offset + layout.trafficLane, LINE_WIDTH, from, to, DASH);
+    }
 
     // Bordo da pista
-    pushLine(white, axis, offset - (halfRoad - EDGE_INSET), LINE_WIDTH, from, to);
-    pushLine(white, axis, offset + (halfRoad - EDGE_INSET), LINE_WIDTH, from, to);
+    pushLine(white, axis, offset - (half - EDGE_INSET), LINE_WIDTH, from, to);
+    pushLine(white, axis, offset + (half - EDGE_INSET), LINE_WIDTH, from, to);
   }
 
   // --- Faixas de pedestres --------------------------------------------------
-  const bandOffset = halfRoad + ZEBRA_GAP + ZEBRA_DEPTH / 2;
-
-  const zebraAlongZ = (centerX, centerZ) => {
-    const span = halfRoad * 2 - 1.2;
+  const zebraAlongZ = (centerX, centerZ, span) => {
     const count = Math.max(2, Math.floor(span / ZEBRA_STEP));
     const first = centerX - ((count - 1) * ZEBRA_STEP) / 2;
     for (let k = 0; k < count; k += 1) {
@@ -91,8 +98,7 @@ export function createRoadNetwork(layout, textures) {
     }
   };
 
-  const zebraAlongX = (centerX, centerZ) => {
-    const span = halfRoad * 2 - 1.2;
+  const zebraAlongX = (centerX, centerZ, span) => {
     const count = Math.max(2, Math.floor(span / ZEBRA_STEP));
     const first = centerZ - ((count - 1) * ZEBRA_STEP) / 2;
     for (let k = 0; k < count; k += 1) {
@@ -100,19 +106,14 @@ export function createRoadNetwork(layout, textures) {
     }
   };
 
-  for (const intersection of layout.intersections) {
-    const { i, j, x, z } = intersection;
-
-    // Travessia sobre a via de eixo Z (pedestre anda em X)
-    if (i > 0 && i < layout.blocksX) {
-      if (j >= 1) zebraAlongZ(x, z - bandOffset);
-      if (j <= layout.blocksZ - 1) zebraAlongZ(x, z + bandOffset);
-    }
-
-    // Travessia sobre a via de eixo X (pedestre anda em Z)
-    if (j > 0 && j < layout.blocksZ) {
-      if (i >= 1) zebraAlongX(x - bandOffset, z);
-      if (i <= layout.blocksX - 1) zebraAlongX(x + bandOffset, z);
+  for (const crossing of layout.crossings) {
+    // Becos e vielas estreitas não recebem faixa: não há largura para isso.
+    if (crossing.width < 7) continue;
+    const span = crossing.width - 1.4;
+    if (crossing.axis === 'z') {
+      zebraAlongZ(crossing.offset, crossing.at, span);
+    } else {
+      zebraAlongX(crossing.at, crossing.offset, span);
     }
   }
 

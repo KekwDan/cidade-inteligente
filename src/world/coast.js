@@ -1,98 +1,58 @@
 import * as THREE from 'three';
-import { COAST, PALETTE } from '../config.js';
+import { ISLAND, PALETTE } from '../config.js';
+import { ringRibbon, scaleUV } from '../lib/geometry.js';
 import { TILE } from '../textures.js';
-import { scaleUV } from '../lib/geometry.js';
+import { islandOffsetAt } from './islandShape.js';
 
-export const WATER_Y = 0;
+// Nível do mar: um pouco abaixo do terreno para o disco de terra não brigar
+// com a água na projeção.
+export const WATER_Y = -0.05;
 
-// Linha d'água: duas ondas somadas dão uma costa orgânica, não uma reta.
-export function shoreZAt(x) {
-  return (
-    COAST.shoreZ +
-    COAST.amplitude * Math.sin((x / COAST.wavelength) * Math.PI * 2) +
-    COAST.amplitude2 * Math.sin((x / COAST.wavelength2) * Math.PI * 2 + 1.7)
-  );
-}
+// Raio onde a areia começa: logo depois do calçadão.
+const BEACH_BASE = ISLAND.landRadius + ISLAND.boardwalkWidth;
 
-// Perfil da praia: duna alta, declive e fundo raso sob a água.
+// Perfil radial da praia (deslocamento a partir do calçadão): duna, declive
+// e fundo raso sob a água. A mesma borda irregular vale para toda a faixa.
 const BEACH_PROFILE = [
-  { dz: -COAST.beachWidth - 0.8, y: 0.03 },
-  { dz: -COAST.beachWidth * 0.72, y: COAST.beachCrest },
-  { dz: -COAST.beachWidth * 0.34, y: COAST.beachCrest * 0.72 },
-  { dz: -3, y: 0.05 },
-  { dz: 0, y: -0.1 },
-  { dz: 9, y: -0.6 },
-  { dz: 22, y: -1.6 },
+  { r: 0, y: ISLAND.deckHeight },
+  { r: ISLAND.beachWidth * 0.18, y: ISLAND.beachCrest * 0.76 },
+  { r: ISLAND.beachWidth * 0.36, y: ISLAND.beachCrest },
+  { r: ISLAND.beachWidth * 0.62, y: 0.26 },
+  { r: ISLAND.beachWidth * 0.88, y: 0.04 },
+  { r: ISLAND.beachWidth, y: WATER_Y },
+  { r: ISLAND.beachWidth + 8, y: -0.6 },
+  { r: ISLAND.beachWidth + 24, y: -1.7 },
+  { r: ISLAND.beachWidth + 58, y: -3.2 },
 ];
+
+// Altura da areia a uma distância (em metros) da borda do calçadão. Usada
+// pelas estruturas construídas na praia (doca, parque, academia).
+export function beachHeightAt(offset) {
+  if (offset <= BEACH_PROFILE[0].r) return BEACH_PROFILE[0].y;
+  for (let i = 1; i < BEACH_PROFILE.length; i += 1) {
+    if (offset <= BEACH_PROFILE[i].r) {
+      const previous = BEACH_PROFILE[i - 1];
+      const current = BEACH_PROFILE[i];
+      const t = (offset - previous.r) / (current.r - previous.r);
+      return previous.y + (current.y - previous.y) * t;
+    }
+  }
+  return BEACH_PROFILE[BEACH_PROFILE.length - 1].y;
+}
 
 const FOAM_PROFILE = [
-  { dz: -2.6, y: 0.035 },
-  { dz: 0.4, y: 0.03 },
-  { dz: 3.4, y: 0.025 },
+  { r: ISLAND.beachWidth - 2, y: WATER_Y + 0.012 },
+  { r: ISLAND.beachWidth + 14, y: WATER_Y + 0.012 },
 ];
 
-const STEP = 6;
-
-// Faixa que acompanha a costa: cada coluna repete o perfil ao longo de Z.
-function buildRibbon(profile) {
-  const limit = COAST.landSize;
-  const columns = [];
-  for (let x = -limit; x <= limit; x += STEP) columns.push(x);
-
-  const rows = profile.length;
-  const cols = columns.length;
-
-  const distances = [0];
-  for (let r = 1; r < rows; r += 1) {
-    const dz = profile[r].dz - profile[r - 1].dz;
-    const dy = profile[r].y - profile[r - 1].y;
-    distances.push(distances[r - 1] + Math.hypot(dz, dy));
-  }
-
-  const positions = new Float32Array(cols * rows * 3);
-  const uvs = new Float32Array(cols * rows * 2);
-
-  for (let c = 0; c < cols; c += 1) {
-    const x = columns[c];
-    const shore = shoreZAt(x);
-    for (let r = 0; r < rows; r += 1) {
-      const vertex = (c * rows + r) * 3;
-      positions[vertex] = x;
-      positions[vertex + 1] = profile[r].y;
-      positions[vertex + 2] = shore + profile[r].dz;
-
-      const uv = (c * rows + r) * 2;
-      uvs[uv] = x;
-      uvs[uv + 1] = distances[r];
-    }
-  }
-
-  const indices = [];
-  for (let c = 0; c < cols - 1; c += 1) {
-    for (let r = 0; r < rows - 1; r += 1) {
-      const a = c * rows + r;
-      const b = (c + 1) * rows + r;
-      const d = c * rows + (r + 1);
-      const e = (c + 1) * rows + (r + 1);
-      indices.push(a, d, b, b, d, e);
-    }
-  }
-
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-
-  return { geometry, length: distances[rows - 1] };
-}
+const beachOptions = { baseRadius: BEACH_BASE, radiusAt: islandOffsetAt };
 
 export function createCoast(textures) {
   const group = new THREE.Group();
   group.name = 'coast';
 
   // --- Areia ---------------------------------------------------------------
-  const beach = buildRibbon(BEACH_PROFILE);
+  const beach = ringRibbon(BEACH_PROFILE, ISLAND.segments, beachOptions);
   scaleUV(beach.geometry, 1 / TILE.sand, 1 / TILE.sand);
   const beachMesh = new THREE.Mesh(
     beach.geometry,
@@ -108,11 +68,12 @@ export function createCoast(textures) {
   group.add(beachMesh);
 
   // --- Mar -----------------------------------------------------------------
-  const waterGeometry = new THREE.PlaneGeometry(COAST.waterWidth, COAST.waterDepth);
+  const radius = ISLAND.waterSize / 2;
+  const waterGeometry = new THREE.CircleGeometry(radius, ISLAND.segments);
   waterGeometry.rotateX(-Math.PI / 2);
 
   const waterNormal = textures.waterNormal;
-  waterNormal.repeat.set(COAST.waterWidth / 18, COAST.waterDepth / 18);
+  waterNormal.repeat.set(ISLAND.waterSize / 18, ISLAND.waterSize / 18);
 
   const water = new THREE.Mesh(
     waterGeometry,
@@ -124,12 +85,12 @@ export function createCoast(textures) {
       normalScale: new THREE.Vector2(0.6, 0.6),
     }),
   );
-  water.position.set(0, WATER_Y, COAST.shoreZ - 30 + COAST.waterDepth / 2);
+  water.position.y = WATER_Y;
   water.name = 'sea';
   group.add(water);
 
-  // --- Espuma na linha d'água ---------------------------------------------
-  const foam = buildRibbon(FOAM_PROFILE);
+  // --- Espuma acompanhando a linha d'água -----------------------------------
+  const foam = ringRibbon(FOAM_PROFILE, ISLAND.segments, beachOptions);
   scaleUV(foam.geometry, 1 / 14, 1 / Math.max(foam.length, 1));
 
   const foamMesh = new THREE.Mesh(

@@ -3,7 +3,8 @@ import { RENDER } from '../config.js';
 
 // Luz base da cidade. Vai virar o sistema de dia/noite mais adiante,
 // por isso o sol já é exposto como objeto separado.
-export function createLighting(layout) {
+// `extent` é o raio que a sombra precisa cobrir (a ilha inteira).
+export function createLighting(layout, extent = layout.radius + 60) {
   const group = new THREE.Group();
   group.name = 'lighting';
 
@@ -11,11 +12,10 @@ export function createLighting(layout) {
   group.add(hemi);
 
   const sun = new THREE.DirectionalLight(0xfff2dc, 2.9);
-  const distance = Math.max(layout.width, layout.depth) * 0.9;
+  const distance = extent * 1.35;
   sun.position.set(distance * 0.55, distance * 0.95, distance * 0.42);
   sun.castShadow = true;
 
-  const extent = layout.radius + 60;
   sun.shadow.mapSize.set(RENDER.shadowMapSize, RENDER.shadowMapSize);
   sun.shadow.camera.left = -extent;
   sun.shadow.camera.right = extent;

@@ -6,6 +6,8 @@ import { TILE } from '../textures.js';
 
 // Quarteirões com raio de concordância nos cantos: a calçada curva no
 // cruzamento, como nas esquinas reais, e o lote interno também arredonda.
+// Cada quadra informa o próprio recuo, então vielas e becos ficam com
+// calçada estreita e as avenidas com calçada larga.
 export function createBlocks(layout, textures) {
   const group = new THREE.Group();
   group.name = 'blocks';
@@ -24,12 +26,12 @@ export function createBlocks(layout, textures) {
   });
 
   const curbEdge = 0.12;
-  const radius = layout.cornerRadius ?? 0;
-  const curveSegments = 12;
+  const curveSegments = 10;
 
   for (const block of layout.blocks) {
     const width = block.maxX - block.minX;
     const depth = block.maxZ - block.minZ;
+    const radius = block.radius ?? 0;
 
     // Laje: a lateral exposta é a guia da calçada.
     const slabGeometry = new THREE.ExtrudeGeometry(
@@ -42,14 +44,16 @@ export function createBlocks(layout, textures) {
     const slab = new THREE.Mesh(slabGeometry, curbMaterial);
     slab.castShadow = true;
     slab.receiveShadow = true;
-    slab.name = `block-slab-${block.i}-${block.j}`;
+    slab.name = `block-slab-${block.id}`;
     group.add(slab);
 
     // Pavimento da calçada, recuado para deixar a guia visível.
-    const pavingWidth = width - curbEdge * 2;
-    const pavingDepth = depth - curbEdge * 2;
     const pavingGeometry = new THREE.ShapeGeometry(
-      roundedRectShape(pavingWidth, pavingDepth, Math.max(1, radius - curbEdge)),
+      roundedRectShape(
+        width - curbEdge * 2,
+        depth - curbEdge * 2,
+        Math.max(0.8, radius - curbEdge),
+      ),
       curveSegments,
     );
     pavingGeometry.rotateX(-Math.PI / 2);
@@ -58,14 +62,14 @@ export function createBlocks(layout, textures) {
 
     const paving = new THREE.Mesh(pavingGeometry, pavingMaterial);
     paving.receiveShadow = true;
-    paving.name = `paving-${block.i}-${block.j}`;
+    paving.name = `paving-${block.id}`;
     group.add(paving);
 
     // Lote interno: área livre para os edifícios.
     const lotWidth = block.lot.maxX - block.lot.minX;
     const lotDepth = block.lot.maxZ - block.lot.minZ;
     const lotGeometry = new THREE.ShapeGeometry(
-      roundedRectShape(lotWidth, lotDepth, Math.max(1.5, radius - layout.sidewalkWidth)),
+      roundedRectShape(lotWidth, lotDepth, Math.max(1, radius - block.sidewalk)),
       curveSegments,
     );
     lotGeometry.rotateX(-Math.PI / 2);
@@ -78,7 +82,7 @@ export function createBlocks(layout, textures) {
 
     const lot = new THREE.Mesh(lotGeometry, lotMaterial);
     lot.receiveShadow = true;
-    lot.name = `lot-${block.i}-${block.j}`;
+    lot.name = `lot-${block.id}`;
     group.add(lot);
   }
 
