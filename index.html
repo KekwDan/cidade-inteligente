@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cidade 3D</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #0d1117;
+      }
+      #scene {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .hud {
+        position: fixed;
+        left: 18px;
+        bottom: 16px;
+        font: 12px/1.6 ui-sans-serif, system-ui, -apple-system, sans-serif;
+        color: rgba(255, 255, 255, 0.6);
+        pointer-events: none;
+        user-select: none;
+      }
+      .hud strong {
+        color: rgba(255, 255, 255, 0.92);
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+    <div class="hud"><strong>Base viária</strong> &middot; arraste para orbitar &middot; rolagem para zoom</div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
