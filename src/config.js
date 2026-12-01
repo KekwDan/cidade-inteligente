@@ -3,8 +3,8 @@ export const CITY = {
   seed: 20261201,
 
   // Envelope retangular da malha viária dentro da ilha
-  cityWidth: 244,
-  cityDepth: 244,
+  cityWidth: 520,
+  cityDepth: 520,
 
   // Hierarquia viária: avenida -> rua -> viela -> beco
   avenueWidth: 14,
@@ -26,19 +26,19 @@ export const CITY = {
 // Ilha retangular elevada sobre o nível do mar: platô urbano (y = 0),
 // esplanada costeira, muralha/acostamento em torno da ilha e praia de areia apenas no sul.
 export const ISLAND = {
-  landRadius: 172, // referência base
-  minX: -172,
-  maxX: 244, // ala leste ampliada para abrigar o aeroporto
-  minZ: -172,
-  maxZ: 172,
-  cornerRadius: 32,
+  landRadius: 280, // referência base
+  minX: -280,
+  maxX: 420, // ala leste ampliada para abrigar o aeroporto
+  minZ: -280,
+  maxZ: 280,
+  cornerRadius: 48,
   boardwalkWidth: 14,
   deckHeight: 0.18,
   waterLevel: -2.4,
   seawallWidth: 6,
   beachWidth: 22,
-  segments: 280,
-  waterSize: 4400,
+  segments: 360,
+  waterSize: 6000,
 };
 
 export const ESPLANADE = {
@@ -122,32 +122,42 @@ export const THEMES = {
 export const CAMERA_PRESETS = {
   overview: {
     label: 'Visão Geral',
-    position: [215, 245, 365],
+    position: [215, 380, 620],
     target: [32, 8, 18],
   },
   skyscrapers: {
     label: 'Arranha-Céus',
-    position: [78, 72, 92],
+    position: [78, 120, 180],
     target: [12, 22, -18],
   },
   commerce: {
     label: 'Comércio',
-    position: [152, 56, 146],
+    position: [280, 100, 280],
     target: [64, 8, 62],
   },
   residential: {
     label: 'Residencial',
-    position: [-156, 56, -114],
+    position: [-280, 100, -220],
     target: [-68, 5, -52],
   },
   airport: {
     label: 'Aeroporto',
-    position: [298, 76, 146],
+    position: [480, 120, 280],
     target: [184, 10, 0],
   },
   amusement: {
     label: 'Parque de Diversões',
-    position: [86, 44, 322],
+    position: [86, 80, 520],
     target: [3.4, 14, 244],
+  },
+  mall: {
+    label: 'Shopping Central',
+    position: [0, 100, 0],
+    target: [0, 15, 0],
+  },
+  metro: {
+    label: 'Metrô Aéreo',
+    position: [150, 80, 150],
+    target: [0, 25, 0],
   },
 };

@@ -6,6 +6,7 @@ import { buildCommerceBlock } from './sectors/commerce.js';
 import { buildPlazaBlock } from './sectors/plazas.js';
 import { buildResidentialBlock } from './sectors/residential.js';
 import { buildSkyscrapersBlock } from './sectors/skyscrapers.js';
+import { buildMallBlock } from './sectors/mall.js';
 
 function addSlotMesh(group, geometries, material, name, castShadow = true) {
   if (geometries.length === 0) return null;
@@ -37,6 +38,9 @@ export function createBuildings(layout, textures, lighting) {
     switch (block.zone) {
       case 'skyscrapers':
         buildSkyscrapersBlock(block, base, random, buckets, buildingRects);
+        break;
+      case 'mall':
+        buildMallBlock(block, base, random, buckets, buildingRects);
         break;
       case 'commerce':
         buildCommerceBlock(block, base, random, buckets, buildingRects);

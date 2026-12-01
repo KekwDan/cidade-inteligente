@@ -14,6 +14,7 @@ import { createWalkways } from './world/walkways.js';
 import { createAmusementPark } from './world/amusementPark.js';
 import { createAirport } from './world/airport.js';
 import { createUrbanLife } from './world/life.js';
+import { createMetroSystem } from './world/metro.js';
 import { createControlsUI } from './ui/controls.js';
 
 const canvas = document.querySelector('#scene');
@@ -42,6 +43,9 @@ scene.add(amusement.group);
 scene.add(airport.group);
 scene.add(boardwalk);
 
+const metro = createMetroSystem(layout, lighting);
+scene.add(metro.group);
+
 const life = createUrbanLife(layout, lighting);
 scene.add(life.group);
 
@@ -64,6 +68,7 @@ renderer.setAnimationLoop(() => {
   amusement.update(delta);
   airport.update(delta);
   life.update(delta);
+  metro.group.update(delta);
   lighting.update(delta);
   setup.update(delta);
 
@@ -79,4 +84,5 @@ window.__cidade = {
   layout,
   lighting,
   ui,
+  metro,
 };

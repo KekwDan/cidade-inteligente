@@ -41,6 +41,7 @@ function boardwalkReach(originX, originZ, stepX, stepZ, halfWidth, margin) {
 
 // Classificação espacial clara e coerente dos setores urbanos da ilha:
 // - Centro Tecnológico (skyscrapers): núcleo central compacto
+// - Shopping Central (mall): grande centro comercial no coração da cidade
 // - Área Comercial (commerce): setor leste e sudeste
 // - Área Residencial (residential): bairros oeste, noroeste e nordeste
 // - Praças (plaza): respiros cívicos estratégicos no núcleo e no comércio
@@ -49,18 +50,24 @@ function assignBlockZone(block) {
   const cz = block.centerZ;
   const dist = Math.hypot(cx, cz);
 
+  // Shopping Central - no coração da cidade (bloco mais central grande)
+  // Identificamos o bloco mais próximo do centro (0,0) que seja grande o suficiente
+  if (dist < 60 && (block.maxX - block.minX) > 40 && (block.maxZ - block.minZ) > 40) {
+    return 'mall';
+  }
+
   // Praças abertas integradas aos setores de alta densidade
   if (block.id === 13 || block.id === 30) {
     return 'plaza';
   }
 
-  // Núcleo Tecnológico (arranha-céus futurísticos)
-  if (dist < 74 && cx > -48 && cx < 64 && cz > -62 && cz < 45) {
+  // Núcleo Tecnológico (arranha-céus futurísticos) - expandido para cidade maior
+  if (dist < 120 && cx > -80 && cx < 120 && cz > -100 && cz < 80) {
     return 'skyscrapers';
   }
 
-  // Área Comercial (leste / sul-central)
-  if ((cx > 12 && cz > -16) || (cx > -26 && cz > 52)) {
+  // Área Comercial (leste / sul-central) - expandida
+  if ((cx > 50 && cz > -40) || (cx > -50 && cz > 100)) {
     return 'commerce';
   }
 
