@@ -61,6 +61,7 @@ export function createLighting(scene, renderer, extent) {
     return material;
   }
 
+  // Aceita o ShaderMaterial do oceano (uniforms) ou um material padrão (color).
   function registerWater(seaMat, foamMat) {
     seaMaterial = seaMat;
     foamMaterial = foamMat;
@@ -74,34 +75,28 @@ export function createLighting(scene, renderer, extent) {
   const tmpVecA = new THREE.Vector3();
   const tmpVecB = new THREE.Vector3();
 
+  function lerpInto(target, hexDay, hexNight, t) {
+    tmpColorA.set(hexDay);
+    tmpColorB.set(hexNight);
+    target.copy(tmpColorA).lerp(tmpColorB, t);
+  }
+
   function applyBlend(t) {
     // Céu, névoa e exposição
-    tmpColorA.set(dayTheme.sky);
-    tmpColorB.set(nightTheme.sky);
-    scene.background.copy(tmpColorA).lerp(tmpColorB, t);
-
-    tmpColorA.set(dayTheme.fog);
-    tmpColorB.set(nightTheme.fog);
-    scene.fog.color.copy(tmpColorA).lerp(tmpColorB, t);
+    lerpInto(scene.background, dayTheme.sky, nightTheme.sky, t);
+    lerpInto(scene.fog.color, dayTheme.fog, nightTheme.fog, t);
     scene.fog.near = THREE.MathUtils.lerp(dayTheme.fogNear, nightTheme.fogNear, t);
     scene.fog.far = THREE.MathUtils.lerp(dayTheme.fogFar, nightTheme.fogFar, t);
 
     renderer.toneMappingExposure = THREE.MathUtils.lerp(dayTheme.exposure, nightTheme.exposure, t);
 
     // Luz hemisférica
-    tmpColorA.set(dayTheme.hemiSky);
-    tmpColorB.set(nightTheme.hemiSky);
-    hemi.color.copy(tmpColorA).lerp(tmpColorB, t);
-
-    tmpColorA.set(dayTheme.hemiGround);
-    tmpColorB.set(nightTheme.hemiGround);
-    hemi.groundColor.copy(tmpColorA).lerp(tmpColorB, t);
+    lerpInto(hemi.color, dayTheme.hemiSky, nightTheme.hemiSky, t);
+    lerpInto(hemi.groundColor, dayTheme.hemiGround, nightTheme.hemiGround, t);
     hemi.intensity = THREE.MathUtils.lerp(dayTheme.hemiIntensity, nightTheme.hemiIntensity, t);
 
     // Luz principal (sol -> lua)
-    tmpColorA.set(dayTheme.sunColor);
-    tmpColorB.set(nightTheme.sunColor);
-    sun.color.copy(tmpColorA).lerp(tmpColorB, t);
+    lerpInto(sun.color, dayTheme.sunColor, nightTheme.sunColor, t);
     sun.intensity = THREE.MathUtils.lerp(dayTheme.sunIntensity, nightTheme.sunIntensity, t);
 
     tmpVecA.set(...dayTheme.sunPosition);
@@ -109,9 +104,7 @@ export function createLighting(scene, renderer, extent) {
     sun.position.lerpVectors(tmpVecA, tmpVecB, t);
     celestialDisc.position.copy(sun.position).normalize().multiplyScalar(1100);
 
-    tmpColorA.set(dayTheme.sunDiscColor);
-    tmpColorB.set(nightTheme.sunDiscColor);
-    discMaterial.color.copy(tmpColorA).lerp(tmpColorB, t);
+    lerpInto(discMaterial.color, dayTheme.sunDiscColor, nightTheme.sunDiscColor, t);
     discMaterial.opacity = THREE.MathUtils.lerp(dayTheme.sunDiscOpacity, nightTheme.sunDiscOpacity, t);
 
     // Emissivos da cidade
@@ -134,9 +127,19 @@ export function createLighting(scene, renderer, extent) {
 
     // Mar e espuma
     if (seaMaterial) {
-      tmpColorA.set(dayTheme.seaColor);
-      tmpColorB.set(nightTheme.seaColor);
-      seaMaterial.color.copy(tmpColorA).lerp(tmpColorB, t);
+      if (seaMaterial.uniforms?.uDeepColor) {
+        const uniforms = seaMaterial.uniforms;
+        lerpInto(uniforms.uDeepColor.value, dayTheme.seaColor, nightTheme.seaColor, t);
+        lerpInto(uniforms.uShallowColor.value, dayTheme.seaShallow, nightTheme.seaShallow, t);
+        lerpInto(uniforms.uSkyTopColor.value, dayTheme.skyTop, nightTheme.skyTop, t);
+        lerpInto(uniforms.uSkyHorizonColor.value, dayTheme.skyHorizon, nightTheme.skyHorizon, t);
+        lerpInto(uniforms.uSunColor.value, dayTheme.sunColor, nightTheme.sunColor, t);
+        uniforms.uSunIntensity.value = sun.intensity * 0.85;
+        uniforms.uSunDirection.value.copy(sun.position).normalize();
+        uniforms.uNight.value = t;
+      } else if (seaMaterial.color) {
+        lerpInto(seaMaterial.color, dayTheme.seaColor, nightTheme.seaColor, t);
+      }
     }
     if (foamMaterial) {
       foamMaterial.opacity = THREE.MathUtils.lerp(dayTheme.foamOpacity, nightTheme.foamOpacity, t);

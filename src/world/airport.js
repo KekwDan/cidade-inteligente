@@ -145,154 +145,6 @@ function createSecurityFence(anchor, lighting) {
   return group;
 }
 
-// Avalia uma trajetória suave por trechos com desaceleração/aceleração realista.
-function sampleFlightSegment(p0, p1, u, easing = 'linear') {
-  let e = u;
-  if (easing === 'easeOut') e = 1 - Math.pow(1 - u, 2.1);
-  else if (easing === 'easeIn') e = Math.pow(u, 2.2);
-  else if (easing === 'smooth') e = u * u * (3 - 2 * u);
-
-  return {
-    x: THREE.MathUtils.lerp(p0.x, p1.x, e),
-    y: THREE.MathUtils.lerp(p0.y, p1.y, e),
-    z: THREE.MathUtils.lerp(p0.z, p1.z, e),
-    yaw: p0.yaw !== undefined && p1.yaw !== undefined ? lerpAngle(p0.yaw, p1.yaw, e) : null,
-    pitch: THREE.MathUtils.lerp(p0.pitch ?? 0, p1.pitch ?? 0, e),
-  };
-}
-
-function lerpAngle(a, b, t) {
-  const diff = Math.atan2(Math.sin(b - a), Math.cos(b - a));
-  return a + diff * t;
-}
-
-// Estado da aeronave para pouso vindo do norte ou decolagem rumo ao sul.
-function placeArrival(mesh, t, gateZ, runwayX, taxiX) {
-  // t em [0..1] ao longo de ~14s: aproximação -> pouso -> táxi -> portão
-  const yGround = 1.1;
-  mesh.visible = true;
-
-  if (t < 0.42) {
-    // Aproximação final do norte rumo à cabeceira sul (pista sentido +Z)
-    const u = t / 0.42;
-    const pose = sampleFlightSegment(
-      { x: runwayX, y: 74, z: -560, yaw: 0, pitch: -0.07 },
-      { x: runwayX, y: yGround, z: -88, yaw: 0, pitch: 0.04 },
-      u,
-      'linear',
-    );
-    mesh.position.set(pose.x, pose.y, pose.z);
-    mesh.rotation.set(pose.pitch, pose.yaw, 0);
-  } else if (t < 0.64) {
-    // Desaceleração na pista até o conector sul (z = +32)
-    const u = (t - 0.42) / 0.22;
-    const pose = sampleFlightSegment(
-      { x: runwayX, y: yGround, z: -88, yaw: 0, pitch: 0.03 },
-      { x: runwayX, y: yGround, z: 32, yaw: 0, pitch: 0 },
-      u,
-      'easeOut',
-    );
-    mesh.position.set(pose.x, pose.y, pose.z);
-    mesh.rotation.set(pose.pitch, pose.yaw, 0);
-  } else if (t < 0.74) {
-    // Saída da pista pelo conector z = +32 até a taxiway
-    const u = (t - 0.64) / 0.1;
-    const pose = sampleFlightSegment(
-      { x: runwayX, y: yGround, z: 32, yaw: -Math.PI / 2 },
-      { x: taxiX, y: yGround, z: 32, yaw: -Math.PI / 2 },
-      u,
-      'smooth',
-    );
-    mesh.position.set(pose.x, pose.y, pose.z);
-    mesh.rotation.set(0, lerpAngle(0, -Math.PI / 2, Math.min(1, u * 3)), 0);
-  } else if (t < 0.9) {
-    // Táxi norte até a altura do portão
-    const u = (t - 0.74) / 0.16;
-    const pose = sampleFlightSegment(
-      { x: taxiX, y: yGround, z: 32, yaw: Math.PI },
-      { x: taxiX, y: yGround, z: gateZ, yaw: Math.PI },
-      u,
-      'smooth',
-    );
-    mesh.position.set(pose.x, pose.y, pose.z);
-    mesh.rotation.set(0, lerpAngle(-Math.PI / 2, Math.PI, Math.min(1, u * 3.5)), 0);
-  } else {
-    // Entrada final no portão de embarque virado para o terminal (-X)
-    const u = (t - 0.9) / 0.1;
-    const pose = sampleFlightSegment(
-      { x: taxiX, y: yGround, z: gateZ, yaw: -Math.PI / 2 },
-      { x: 164, y: yGround, z: gateZ, yaw: -Math.PI / 2 },
-      u,
-      'easeOut',
-    );
-    mesh.position.set(pose.x, pose.y, pose.z);
-    mesh.rotation.set(0, lerpAngle(Math.PI, -Math.PI / 2, Math.min(1, u * 3)), 0);
-  }
-}
-
-function placeDeparture(mesh, t, gateZ, runwayX, taxiX) {
-  // t em [0..1] ao longo de ~14s: saída do portão -> táxi -> corrida -> decolagem sul
-  const yGround = 1.1;
-  mesh.visible = true;
-
-  if (t < 0.12) {
-    // Saída do portão até a taxiway
-    const u = t / 0.12;
-    const pose = sampleFlightSegment(
-      { x: 164, y: yGround, z: gateZ, yaw: Math.PI / 2 },
-      { x: taxiX, y: yGround, z: gateZ, yaw: Math.PI / 2 },
-      u,
-      'smooth',
-    );
-    mesh.position.set(pose.x, pose.y, pose.z);
-    mesh.rotation.set(0, lerpAngle(-Math.PI / 2, Math.PI / 2, Math.min(1, u * 2.5)), 0);
-  } else if (t < 0.34) {
-    // Táxi pela taxiway até o conector norte (z = -92)
-    const u = (t - 0.12) / 0.22;
-    const pose = sampleFlightSegment(
-      { x: taxiX, y: yGround, z: gateZ, yaw: Math.PI },
-      { x: taxiX, y: yGround, z: -92, yaw: Math.PI },
-      u,
-      'smooth',
-    );
-    mesh.position.set(pose.x, pose.y, pose.z);
-    mesh.rotation.set(0, lerpAngle(Math.PI / 2, Math.PI, Math.min(1, u * 3)), 0);
-  } else if (t < 0.44) {
-    // Alinhamento na cabeceira norte da pista (z = -92)
-    const u = (t - 0.34) / 0.1;
-    const pose = sampleFlightSegment(
-      { x: taxiX, y: yGround, z: -92, yaw: Math.PI / 2 },
-      { x: runwayX, y: yGround, z: -92, yaw: Math.PI / 2 },
-      u,
-      'smooth',
-    );
-    mesh.position.set(pose.x, pose.y, pose.z);
-    mesh.rotation.set(0, lerpAngle(Math.PI, Math.PI / 2, Math.min(1, u * 3)), 0);
-  } else if (t < 0.66) {
-    // Corrida de decolagem sentido sul (+Z)
-    const u = (t - 0.44) / 0.22;
-    const pose = sampleFlightSegment(
-      { x: runwayX, y: yGround, z: -92, yaw: 0, pitch: 0 },
-      { x: runwayX, y: yGround, z: 36, yaw: 0, pitch: 0.08 },
-      u,
-      'easeIn',
-    );
-    mesh.position.set(pose.x, pose.y, pose.z);
-    mesh.rotation.set(pose.pitch, lerpAngle(Math.PI / 2, 0, Math.min(1, u * 5)), 0);
-  } else {
-    // Subida inicial e partida para longe da ilha
-    const u = (t - 0.66) / 0.34;
-    const pose = sampleFlightSegment(
-      { x: runwayX, y: yGround, z: 36, yaw: 0, pitch: 0.18 },
-      { x: runwayX, y: 92, z: 580, yaw: 0, pitch: 0.14 },
-      u,
-      'easeIn',
-    );
-    mesh.position.set(pose.x, pose.y, pose.z);
-    mesh.rotation.set(pose.pitch, 0, 0);
-  }
-}
-
 // Aeroporto Futurístico na ala leste da ilha retangular com cerca perimetral e
 // ciclo periódico de pouso de uma aeronave seguido da decolagem de outra.
 export function createAirport(layout, textures, lighting) {
@@ -485,74 +337,284 @@ export function createAirport(layout, textures, lighting) {
   // --- 5. Cerca de segurança ao redor de todo o aeroporto ----------------
   group.add(createSecurityFence(gate, lighting));
 
-  // --- 6. Aeronaves: ciclo periódico de chegada/pouso seguido de partida ---
-  const aircraftGeo = createAircraftGeometry();
-  const planeMatA = new THREE.MeshStandardMaterial({
-    color: '#eef5fc',
-    roughness: 0.26,
-    metalness: 0.55,
-  });
-  const planeMatB = new THREE.MeshStandardMaterial({
-    color: '#dcebf7',
-    roughness: 0.26,
-    metalness: 0.55,
-  });
+// --- 6. Aeronaves: pouso em curva suave + patrulha contínua --------------
+const GATE_A_Z = -22;
+const GATE_B_Z = 4;
+const GROUND_Y = 1.1;
 
-  const planeA = new THREE.Mesh(aircraftGeo, planeMatA);
-  planeA.name = 'airport-aircraft-a';
-  planeA.rotation.order = 'YXZ';
-  planeA.castShadow = true;
+// Durações de cada etapa (segundos). O ciclo inteiro é montado a partir delas,
+// e todas as fases avançam pelo deltaTime do loop principal.
+const ARRIVAL_AIR = 12.5;
+const ARRIVAL_ROLL = 3.5;
+const ARRIVAL_TAXI = 6;
+const ARRIVAL_TOTAL = ARRIVAL_AIR + ARRIVAL_ROLL + ARRIVAL_TAXI;
 
-  const planeB = new THREE.Mesh(aircraftGeo, planeMatB);
-  planeB.name = 'airport-aircraft-b';
-  planeB.rotation.order = 'YXZ';
-  planeB.castShadow = true;
+const DEPART_TAXI = 7;
+const DEPART_ROLL = 5;
+const DEPART_CLIMB = 6;
+const DEPART_TOTAL = DEPART_TAXI + DEPART_ROLL + DEPART_CLIMB;
 
-  group.add(planeA, planeB);
+const PAUSE = 2;
+const CYCLE = (ARRIVAL_TOTAL + PAUSE) * 2 + (DEPART_TOTAL + PAUSE) * 2;
+const PATROL_PERIOD = 64;
 
-  const GATE_A_Z = -22;
-  const GATE_B_Z = 4;
+const curvePoint = (x, y, z) => new THREE.Vector3(x, y, z);
+const flightCurve = (points, closed = false, tension = 0.5) =>
+  new THREE.CatmullRomCurve3(points, closed, 'catmullrom', tension);
 
-  // Ciclo alternado de 60s:
-  //  0..14s : A chega do norte, pousa e estaciona no Portão A; B aguarda no Portão B.
-  // 14..16s : pausa operacional no pátio.
-  // 16..30s : B sai do Portão B, taxia e decola para o sul; A fica no Portão A.
-  // 30..44s : B retorna/chega do norte, pousa e estaciona no Portão B; A aguarda no Portão A.
-  // 44..46s : pausa operacional no pátio.
-  // 46..60s : A sai do Portão A, taxia e decola para o sul; B fica no Portão B.
-  let elapsed = 2.0; // Começa com o avião A já em aproximação final visível
+// Rota de chegada: vem alto do sudoeste, sobrevoa a praia, faz a curva a leste
+// da ilha e alinha com a cabeceira norte da pista descendo gradualmente.
+function makeArrivalPaths(gateZ) {
+  const air = flightCurve([
+    curvePoint(-320, 175, 900),
+    curvePoint(-160, 150, 700),
+    curvePoint(20, 128, 520),
+    curvePoint(190, 108, 360),
+    curvePoint(330, 84, 170),
+    curvePoint(390, 60, -80),
+    curvePoint(390, 40, -285),
+    curvePoint(320, 26, -420),
+    curvePoint(240, 16, -400),
+    curvePoint(208, 9, -300),
+    curvePoint(208, 4.2, -190),
+    curvePoint(208, 1.15, -104),
+  ]);
 
-  function parkAtGate(mesh, gateZ) {
-    mesh.visible = true;
-    mesh.position.set(164, 1.1, gateZ);
-    mesh.rotation.set(0, -Math.PI / 2, 0);
-  }
+  // Rolagem na pista desacelerando até parar.
+  const roll = flightCurve([
+    curvePoint(208, 1.1, -104),
+    curvePoint(208, 1.1, -40),
+    curvePoint(208, 1.1, 30),
+    curvePoint(208, 1.1, 86),
+  ], false, 0.2);
 
-  function update(delta) {
-    elapsed += delta;
-    const t = elapsed % 60;
+  // Táxi até o portão de embarque.
+  const taxi = flightCurve([
+    curvePoint(208, GROUND_Y, 86),
+    curvePoint(204, GROUND_Y, 94),
+    curvePoint(190, GROUND_Y, 96),
+    curvePoint(178, GROUND_Y, 88),
+    curvePoint(178, GROUND_Y, 56),
+    curvePoint(178, GROUND_Y, 16),
+    curvePoint(178, GROUND_Y, gateZ + 14),
+    curvePoint(172, GROUND_Y, gateZ + 4),
+    curvePoint(164, GROUND_Y, gateZ),
+  ], false, 0.4);
 
-    if (t < 14) {
-      placeArrival(planeA, t / 14, GATE_A_Z, runwayX, taxiX);
-      parkAtGate(planeB, GATE_B_Z);
-    } else if (t < 16) {
-      parkAtGate(planeA, GATE_A_Z);
-      parkAtGate(planeB, GATE_B_Z);
-    } else if (t < 30) {
-      parkAtGate(planeA, GATE_A_Z);
-      placeDeparture(planeB, (t - 16) / 14, GATE_B_Z, runwayX, taxiX);
-    } else if (t < 44) {
-      parkAtGate(planeA, GATE_A_Z);
-      placeArrival(planeB, (t - 30) / 14, GATE_B_Z, runwayX, taxiX);
-    } else if (t < 46) {
-      parkAtGate(planeA, GATE_A_Z);
-      parkAtGate(planeB, GATE_B_Z);
-    } else {
-      placeDeparture(planeA, (t - 46) / 14, GATE_A_Z, runwayX, taxiX);
-      parkAtGate(planeB, GATE_B_Z);
+  return { air, roll, taxi };
+}
+
+// Rota de saída: sai do portão, taxia até o conector norte, alinha na pista,
+// acelera e sobe cruzando a praia em direção ao mar.
+function makeDeparturePaths(gateZ) {
+  const taxi = flightCurve([
+    curvePoint(164, GROUND_Y, gateZ),
+    curvePoint(172, GROUND_Y, gateZ - 3),
+    curvePoint(178, GROUND_Y, gateZ - 15),
+    curvePoint(178, GROUND_Y, -40),
+    curvePoint(178, GROUND_Y, -84),
+    curvePoint(184, GROUND_Y, -96),
+    curvePoint(198, GROUND_Y, -101),
+    curvePoint(208, GROUND_Y, -92),
+    curvePoint(209, GROUND_Y, -72),
+  ], false, 0.4);
+
+  const roll = flightCurve([
+    curvePoint(208, 1.1, -86),
+    curvePoint(208, 1.1, -40),
+    curvePoint(208, 1.1, 10),
+    curvePoint(208, 1.1, 60),
+    curvePoint(208, 1.1, 100),
+  ], false, 0.2);
+
+  const climb = flightCurve([
+    curvePoint(208, 1.4, 100),
+    curvePoint(208, 6, 142),
+    curvePoint(208, 30, 240),
+    curvePoint(218, 74, 400),
+    curvePoint(246, 126, 590),
+    curvePoint(300, 172, 800),
+  ], false, 0.5);
+
+  return { taxi, roll, climb };
+}
+
+// Patrulha em loop fechado, em altitude alta, cruzando o horizonte.
+const patrolCurve = flightCurve([
+  curvePoint(-980, 205, 760),
+  curvePoint(-260, 238, 980),
+  curvePoint(560, 252, 780),
+  curvePoint(1080, 226, 300),
+  curvePoint(1180, 198, -420),
+  curvePoint(680, 216, -900),
+  curvePoint(-180, 236, -980),
+  curvePoint(-900, 210, -520),
+], true, 0.5);
+
+const aircraftGeo = createAircraftGeometry();
+const planeMatA = new THREE.MeshStandardMaterial({
+  color: '#eef5fc',
+  roughness: 0.26,
+  metalness: 0.55,
+});
+const planeMatB = new THREE.MeshStandardMaterial({
+  color: '#dcebf7',
+  roughness: 0.26,
+  metalness: 0.55,
+});
+const planeMatC = new THREE.MeshStandardMaterial({
+  color: '#f3f7fb',
+  roughness: 0.28,
+  metalness: 0.6,
+});
+
+function makePlane(material, name) {
+  const mesh = new THREE.Mesh(aircraftGeo, material);
+  mesh.name = name;
+  mesh.rotation.order = 'YXZ';
+  return mesh;
+}
+
+const planeA = makePlane(planeMatA, 'airport-aircraft-a');
+planeA.castShadow = true;
+const planeB = makePlane(planeMatB, 'airport-aircraft-b');
+planeB.castShadow = true;
+const planeC = makePlane(planeMatC, 'airport-aircraft-patrol');
+planeC.castShadow = false;
+
+group.add(planeA, planeB);
+
+// A patrulha voa em coordenadas de mundo, então cancela o deslocamento do grupo.
+const patrolAnchor = new THREE.Group();
+patrolAnchor.name = 'airport-patrol';
+patrolAnchor.position.x = -AIRPORT_OFFSET_X;
+patrolAnchor.add(planeC);
+group.add(patrolAnchor);
+
+const arrivalPathsA = makeArrivalPaths(GATE_A_Z);
+const arrivalPathsB = makeArrivalPaths(GATE_B_Z);
+const departurePathsA = makeDeparturePaths(GATE_A_Z);
+const departurePathsB = makeDeparturePaths(GATE_B_Z);
+
+const _point = new THREE.Vector3();
+const _tangent = new THREE.Vector3();
+const _tangentPrev = new THREE.Vector3();
+
+const smoothStep01 = (u) => u * u * (3 - 2 * u);
+
+// Posiciona a aeronave sobre a curva, derivando guinada e arfagem do vetor
+// tangente. `bankGain` > 0 inclina a asa nas curvas, proporcional à curvatura
+// real da trajetória (roll aerodinâmico).
+function placeOnCurve(mesh, curve, u, bankGain = 0) {
+  const clamped = THREE.MathUtils.clamp(u, 0, 1);
+  curve.getPointAt(clamped, _point);
+  curve.getTangentAt(clamped, _tangent);
+
+  const yaw = Math.atan2(_tangent.x, _tangent.z);
+  const pitch = -Math.asin(THREE.MathUtils.clamp(_tangent.y, -1, 1));
+
+  let roll = 0;
+  if (bankGain > 0) {
+    const span = 0.004;
+    const a = Math.max(0, clamped - span);
+    const b = Math.min(1, clamped + span);
+    if (b - a > 1e-5) {
+      curve.getTangentAt(a, _tangentPrev);
+      const yawA = Math.atan2(_tangentPrev.x, _tangentPrev.z);
+      curve.getTangentAt(b, _tangentPrev);
+      const yawB = Math.atan2(_tangentPrev.x, _tangentPrev.z);
+      const deltaYaw = Math.atan2(Math.sin(yawB - yawA), Math.cos(yawB - yawA));
+      // Curvatura em 1/m: converte a curvatura numa inclinação de asa plausível.
+      const ds = Math.max(1e-4, curve.getLength() * (b - a));
+      const curvature = Math.abs(deltaYaw) / ds;
+      roll = THREE.MathUtils.clamp(-Math.sign(deltaYaw) * curvature * bankGain, -0.5, 0.5);
     }
   }
 
-  update(0);
-  return { group, update };
+  mesh.position.copy(_point);
+  mesh.rotation.set(pitch, yaw, roll);
+}
+
+function parkAtGate(mesh, gateZ) {
+  mesh.position.set(164, GROUND_Y, gateZ);
+  mesh.rotation.set(0, -Math.PI / 2, 0);
+}
+
+function updateArrival(mesh, paths, local) {
+  if (local < ARRIVAL_AIR) {
+    // Aproximação: acelera e desacelera suavemente, com leve inclinação.
+    placeOnCurve(mesh, paths.air, smoothStep01(local / ARRIVAL_AIR), 420);
+  } else if (local < ARRIVAL_AIR + ARRIVAL_ROLL) {
+    // Toque no solo e frenagem progressiva até parar.
+    const u = (local - ARRIVAL_AIR) / ARRIVAL_ROLL;
+    placeOnCurve(mesh, paths.roll, 1 - Math.pow(1 - u, 2.2));
+  } else {
+    // Táxi até o portão.
+    const u = (local - ARRIVAL_AIR - ARRIVAL_ROLL) / ARRIVAL_TAXI;
+    placeOnCurve(mesh, paths.taxi, smoothStep01(u));
+  }
+}
+
+function updateDeparture(mesh, paths, local) {
+  if (local < DEPART_TAXI) {
+    placeOnCurve(mesh, paths.taxi, smoothStep01(local / DEPART_TAXI));
+  } else if (local < DEPART_TAXI + DEPART_ROLL) {
+    // Corrida de decolagem: aceleração crescente.
+    const u = (local - DEPART_TAXI) / DEPART_ROLL;
+    placeOnCurve(mesh, paths.roll, Math.pow(u, 1.8));
+  } else {
+    // Subida inicial, já inclinando nas curvas.
+    const u = (local - DEPART_TAXI - DEPART_ROLL) / DEPART_CLIMB;
+    placeOnCurve(mesh, paths.climb, 1 - Math.pow(1 - u, 1.6), 420);
+  }
+}
+
+let elapsed = 4.0; // Começa com o avião A já em aproximação visível
+
+function update(delta) {
+  elapsed += delta;
+  const t = elapsed % CYCLE;
+
+  const pause1 = ARRIVAL_TOTAL + PAUSE;
+  const seg2 = pause1 + DEPART_TOTAL + PAUSE;
+  const seg3 = seg2 + ARRIVAL_TOTAL + PAUSE;
+  const seg4 = seg3 + DEPART_TOTAL + PAUSE;
+
+  if (t < ARRIVAL_TOTAL) {
+    // A chega e pousa; B aguarda no portão.
+    updateArrival(planeA, arrivalPathsA, t);
+    parkAtGate(planeB, GATE_B_Z);
+  } else if (t < pause1) {
+    parkAtGate(planeA, GATE_A_Z);
+    parkAtGate(planeB, GATE_B_Z);
+  } else if (t < pause1 + DEPART_TOTAL) {
+    // B sai, taxia e decola.
+    parkAtGate(planeA, GATE_A_Z);
+    updateDeparture(planeB, departurePathsB, t - pause1);
+  } else if (t < seg2) {
+    parkAtGate(planeA, GATE_A_Z);
+    parkAtGate(planeB, GATE_B_Z);
+  } else if (t < seg2 + ARRIVAL_TOTAL) {
+    // B retorna, pousa e estaciona.
+    parkAtGate(planeA, GATE_A_Z);
+    updateArrival(planeB, arrivalPathsB, t - seg2);
+  } else if (t < seg3) {
+    parkAtGate(planeA, GATE_A_Z);
+    parkAtGate(planeB, GATE_B_Z);
+  } else if (t < seg3 + DEPART_TOTAL) {
+    // A parte rumo ao mar.
+    updateDeparture(planeA, departurePathsA, t - seg3);
+    parkAtGate(planeB, GATE_B_Z);
+  } else {
+    parkAtGate(planeA, GATE_A_Z);
+    parkAtGate(planeB, GATE_B_Z);
+  }
+
+  // Patrulha contínua cruzando o horizonte, com inclinação nas curvas.
+  const patrolU = ((elapsed / PATROL_PERIOD) % 1 + 1) % 1;
+  placeOnCurve(planeC, patrolCurve, patrolU, 420);
+}
+
+update(0);
+return { group, update };
 }

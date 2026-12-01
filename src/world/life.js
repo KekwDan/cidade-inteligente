@@ -3,7 +3,6 @@ import { PALETTE } from '../config.js';
 import { boxAt, createInstancedMesh, mergeToMesh } from '../lib/geometry.js';
 import { mulberry32 } from '../lib/random.js';
 import { islandRadiusAt } from './islandShape.js';
-import { ROAD_Y } from './roads.js';
 
 function pointInRect(x, z, rect, margin = 0) {
   return (
@@ -198,105 +197,6 @@ function createTrees(layout, random) {
   return group;
 }
 
-function createAutonomousVehicles(layout, lighting) {
-  // Corpo futurístico aerodinâmico (eixo frontal em +Z)
-  const bodyGeo = mergeToMesh(
-    [
-      boxAt(1.65, 0.56, 3.6, 0, 0.42, 0),
-      boxAt(1.36, 0.42, 1.9, 0, 0.84, -0.1),
-    ],
-    null,
-  ).geometry;
-  const lightGeo = mergeToMesh(
-    [
-      boxAt(1.4, 0.14, 0.1, 0, 0.46, 1.82),
-      boxAt(1.4, 0.14, 0.1, 0, 0.46, -1.82),
-    ],
-    null,
-  ).geometry;
-
-  // Seleciona corredores contínuos de avenidas e ruas largas
-  const corridors = layout.streets
-    .filter((s) => (s.kind === 'avenue' || s.kind === 'street') && s.to - s.from >= 80)
-    .slice(0, 7);
-
-  const vehicles = [];
-  const palette = ['#e4ecf4', '#cad9e8', '#3e5266', '#d8e8f2'];
-
-  corridors.forEach((street, idx) => {
-    const laneOffset = street.width * 0.24;
-    const min = street.from + 6;
-    const max = street.to - 6;
-    const count = street.kind === 'avenue' ? 4 : 2;
-
-    for (let k = 0; k < count; k += 1) {
-      const dir = k % 2 === 0 ? 1 : -1;
-      const lateral = dir > 0 ? -laneOffset : laneOffset;
-      vehicles.push({
-        axis: street.axis,
-        lanePos: street.offset + lateral,
-        min,
-        max,
-        dir,
-        t: (k + idx * 0.27) / count,
-        speed: 9 + (idx % 3) * 2.2,
-        color: palette[(idx + k) % palette.length],
-      });
-    }
-  });
-
-  const bodyMat = new THREE.MeshStandardMaterial({
-    color: '#ffffff',
-    roughness: 0.28,
-    metalness: 0.65,
-  });
-  const lightMat = new THREE.MeshStandardMaterial({
-    color: '#b5f8ff',
-    emissive: PALETTE.cyan,
-    emissiveIntensity: 1.4,
-    roughness: 0.2,
-  });
-  if (lighting) lighting.registerEmissive(lightMat, 'neon');
-
-  const dummy = new THREE.Object3D();
-  const initialMatrices = vehicles.map(() => new THREE.Matrix4());
-  const colors = vehicles.map((v) => v.color);
-
-  const bodyMesh = createInstancedMesh(bodyGeo, bodyMat, initialMatrices, colors, 'autonomous-vehicles');
-  const lightMesh = createInstancedMesh(lightGeo, lightMat, initialMatrices, null, 'vehicle-lights');
-  bodyMesh.castShadow = true;
-
-  const group = new THREE.Group();
-  group.name = 'traffic';
-  group.add(bodyMesh, lightMesh);
-
-  function update(delta) {
-    for (let i = 0; i < vehicles.length; i += 1) {
-      const v = vehicles[i];
-      const span = v.max - v.min;
-      v.t = (v.t + (v.speed * delta) / span) % 1;
-      const along = v.dir > 0 ? v.min + v.t * span : v.max - v.t * span;
-
-      if (v.axis === 'z') {
-        dummy.position.set(v.lanePos, ROAD_Y, along);
-        dummy.rotation.set(0, v.dir > 0 ? 0 : Math.PI, 0);
-      } else {
-        dummy.position.set(along, ROAD_Y, v.lanePos);
-        dummy.rotation.set(0, v.dir > 0 ? Math.PI / 2 : -Math.PI / 2, 0);
-      }
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      bodyMesh.setMatrixAt(i, dummy.matrix);
-      lightMesh.setMatrixAt(i, dummy.matrix);
-    }
-    bodyMesh.instanceMatrix.needsUpdate = true;
-    lightMesh.instanceMatrix.needsUpdate = true;
-  }
-
-  update(0);
-  return { group, update };
-}
-
 function createDrones(lighting) {
   const hullParts = [
     boxAt(0.95, 0.28, 1.35, 0, 0, 0),
@@ -374,15 +274,13 @@ export function createUrbanLife(layout, lighting) {
 
   const lamps = createStreetLamps(layout, lighting);
   const trees = createTrees(layout, random);
-  const traffic = createAutonomousVehicles(layout, lighting);
   const drones = createDrones(lighting);
 
-  group.add(lamps, trees, traffic.group, drones.group);
+  group.add(lamps, trees, drones.group);
 
   return {
     group,
     update: (delta) => {
-      traffic.update(delta);
       drones.update(delta);
     },
   };

@@ -7,6 +7,7 @@ import { createLayout } from './world/layout.js';
 import { createGround } from './world/ground.js';
 import { createCoast } from './world/coast.js';
 import { createBoardwalk } from './world/boardwalk.js';
+import { createOrla } from './world/orla.js';
 import { createRoadNetwork } from './world/roads.js';
 import { createBlocks } from './world/blocks.js';
 import { createBuildings } from './world/buildings.js';
@@ -14,6 +15,8 @@ import { createWalkways } from './world/walkways.js';
 import { createAmusementPark } from './world/amusementPark.js';
 import { createAirport } from './world/airport.js';
 import { createUrbanLife } from './world/life.js';
+import { createCrowd } from './world/crowd.js';
+import { createTrafficNetwork } from './world/traffic.js';
 import { createControlsUI } from './ui/controls.js';
 
 const canvas = document.querySelector('#scene');
@@ -28,8 +31,9 @@ const shadowExtent = 400;
 const lighting = createLighting(scene, renderer, shadowExtent);
 scene.add(lighting.group);
 
-const coast = createCoast(textures, lighting);
+const coast = createCoast(textures, lighting, scene);
 const boardwalk = createBoardwalk(layout, textures, lighting);
+const orla = createOrla(layout, textures, lighting);
 const amusement = createAmusementPark(layout, lighting);
 const airport = createAirport(layout, textures, lighting);
 
@@ -42,8 +46,13 @@ scene.add(createWalkways(layout, lighting));
 scene.add(amusement.group);
 scene.add(airport.group);
 scene.add(boardwalk);
+scene.add(orla.group);
 
+const traffic = createTrafficNetwork(layout, lighting);
+const crowd = createCrowd(layout, lighting, traffic);
 const life = createUrbanLife(layout, lighting);
+scene.add(traffic.group);
+scene.add(crowd.group);
 scene.add(life.group);
 
 lighting.syncNow();
@@ -62,8 +71,11 @@ renderer.setAnimationLoop(() => {
   lastTime = now;
 
   coast.update(delta);
+  orla.update(delta);
   amusement.update(delta);
   airport.update(delta);
+  traffic.update(delta);
+  crowd.update(delta);
   life.update(delta);
   lighting.update(delta);
   setup.update(delta);
@@ -80,4 +92,8 @@ window.__cidade = {
   layout,
   lighting,
   ui,
+  traffic,
+  crowd,
+  orla,
+  amusement,
 };
