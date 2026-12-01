@@ -300,6 +300,14 @@ export function createAirport(layout, textures, lighting) {
   group.name = 'airport';
 
   const anchor = layout.airportAnchor ?? { x: 148, z: -33.1 };
+
+  // O aeroporto ocupa a ala leste da ilha, fora do envelope da malha viária
+  // (que termina em cityWidth/2). O grupo é deslocado em X para que a cerca
+  // oeste encontre o fim da via de acesso, deixando a área só para ele.
+  const AIRPORT_OFFSET_X = 151;
+  group.position.x = AIRPORT_OFFSET_X;
+  const gate = { x: anchor.x - AIRPORT_OFFSET_X, z: anchor.z };
+
   const runwayX = 208;
   const runwayW = 24;
   const runwayLen = 236;
@@ -321,7 +329,7 @@ export function createAirport(layout, textures, lighting) {
     addAsphalt(runwayX - taxiX, 9, (runwayX + taxiX) / 2, cz);
   }
   addAsphalt(28, 108, 160, 0);
-  addAsphalt(14, 24, anchor.x - 1, anchor.z);
+  addAsphalt(14, 24, gate.x + 8, gate.z);
 
   const asphaltMesh = mergeToMesh(
     asphaltPieces,
@@ -415,8 +423,8 @@ export function createAirport(layout, textures, lighting) {
   roofs.push(paintGeometry(boxAt(14.5, 0.65, 53, termX + 0.8, 8.5, termZ), '#435263'));
   glow.push(paintGeometry(boxAt(14.7, 0.2, 53.2, termX + 0.8, 8.15, termZ), PALETTE.cyan));
 
-  roofs.push(paintGeometry(boxAt(4.2, 0.28, 22, termX - 7.5, 4.2, anchor.z), '#516072'));
-  glow.push(paintGeometry(boxAt(0.18, 0.16, 20, termX - 9.4, 4.08, anchor.z), PALETTE.teal));
+  roofs.push(paintGeometry(boxAt(4.2, 0.28, 22, termX - 7.5, 4.2, gate.z), '#516072'));
+  glow.push(paintGeometry(boxAt(0.18, 0.16, 20, termX - 9.4, 4.08, gate.z), PALETTE.teal));
 
   for (const bz of [-22, 4]) {
     walls.push(paintGeometry(boxAt(8.5, 2.2, 2.4, termX + 9.5, 3.8, bz), '#cdd8e4'));
@@ -475,7 +483,7 @@ export function createAirport(layout, textures, lighting) {
   group.add(wallMesh, roofMesh, glowMesh);
 
   // --- 5. Cerca de segurança ao redor de todo o aeroporto ----------------
-  group.add(createSecurityFence(anchor, lighting));
+  group.add(createSecurityFence(gate, lighting));
 
   // --- 6. Aeronaves: ciclo periódico de chegada/pouso seguido de partida ---
   const aircraftGeo = createAircraftGeometry();

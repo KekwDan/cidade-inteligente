@@ -155,9 +155,4 @@ export const CAMERA_PRESETS = {
     position: [0, 100, 0],
     target: [0, 15, 0],
   },
-  metro: {
-    label: 'Metrô Aéreo',
-    position: [150, 80, 150],
-    target: [0, 25, 0],
-  },
 };
