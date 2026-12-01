@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Grafo · segundo cérebro</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #0d1117;
+        color: #c9d1d9;
+        font: 14px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      #grafo { display: block; width: 100%; height: 100%; cursor: grab; }
+      #grafo.arrastando { cursor: grabbing; }
+
+      .barra {
+        position: fixed;
+        top: 16px;
+        left: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 12px 14px;
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        border-radius: 12px;
+        background: rgba(13, 17, 23, 0.82);
+        backdrop-filter: blur(8px);
+        max-width: 320px;
+      }
+      .barra h1 {
+        margin: 0;
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        color: #e6edf3;
+      }
+      .barra h1 span { color: #6e7681; font-weight: 400; }
+      .barra input {
+        width: 100%;
+        padding: 7px 9px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 8px;
+        background: #161b22;
+        color: #e6edf3;
+        font: inherit;
+        font-size: 13px;
+        outline: none;
+      }
+      .barra input:focus { border-color: #7aa2f7; }
+      .legenda { display: flex; flex-wrap: wrap; gap: 8px 12px; font-size: 11px; color: #8b949e; }
+      .legenda i {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        margin-right: 5px;
+        border-radius: 50%;
+        vertical-align: middle;
+      }
+      .ajuda { font-size: 11px; color: #6e7681; }
+
+      #painel {
+        position: fixed;
+        top: 0;
+        right: 0;
+        width: min(440px, 92vw);
+        height: 100%;
+        padding: 22px 24px 60px;
+        overflow-y: auto;
+        border-left: 1px solid rgba(255, 255, 255, 0.09);
+        background: #0f141b;
+        transform: translateX(102%);
+        transition: transform 0.22s ease;
+      }
+      #painel.aberto { transform: translateX(0); }
+      #painel .fechar {
+        position: sticky;
+        top: 0;
+        float: right;
+        margin: -6px -6px 0 0;
+        padding: 4px 8px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 7px;
+        background: #161b22;
+        color: #8b949e;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      #painel .fechar:hover { color: #e6edf3; }
+      #painel .meta {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin-bottom: 4px;
+        font-size: 11px;
+        color: #6e7681;
+      }
+      #painel .selo {
+        padding: 1px 7px;
+        border-radius: 999px;
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+      #painel h1 { margin: 6px 0 14px; font-size: 22px; line-height: 1.25; color: #e6edf3; }
+      #painel h2 {
+        margin: 22px 0 8px;
+        padding-bottom: 4px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        font-size: 15px;
+        color: #e6edf3;
+      }
+      #painel h3 { margin: 16px 0 6px; font-size: 13px; color: #a5d6ff; }
+      #painel p { margin: 0 0 10px; }
+      #painel ul, #painel ol { margin: 0 0 12px; padding-left: 20px; }
+      #painel li { margin-bottom: 4px; }
+      #painel li::marker { color: #6e7681; }
+      #painel code {
+        padding: 1px 5px;
+        border-radius: 5px;
+        background: #1c2128;
+        font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+        font-size: 12px;
+        color: #ffa657;
+      }
+      #painel pre {
+        margin: 0 0 14px;
+        padding: 12px;
+        overflow-x: auto;
+        border: 1px solid rgba(255, 255, 255, 0.07);
+        border-radius: 8px;
+        background: #161b22;
+      }
+      #painel pre code { padding: 0; background: none; color: #c9d1d9; }
+      #painel table { width: 100%; margin: 0 0 14px; border-collapse: collapse; font-size: 12.5px; }
+      #painel th, #painel td {
+        padding: 5px 8px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+        text-align: left;
+        vertical-align: top;
+      }
+      #painel th { color: #8b949e; font-weight: 600; }
+      #painel blockquote {
+        margin: 0 0 12px;
+        padding: 2px 0 2px 12px;
+        border-left: 2px solid #7aa2f7;
+        color: #8b949e;
+        font-style: italic;
+      }
+      #painel a.wl {
+        color: #7aa2f7;
+        text-decoration: none;
+        border-bottom: 1px solid rgba(122, 162, 247, 0.35);
+        cursor: pointer;
+      }
+      #painel a.wl:hover { background: rgba(122, 162, 247, 0.14); }
+      #painel a.wl.quebrado {
+        color: #6e7681;
+        border-bottom-style: dashed;
+      }
+      #painel .voltar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 22px;
+        padding-top: 14px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      #painel .voltar span {
+        padding: 3px 9px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 999px;
+        font-size: 11.5px;
+        color: #8b949e;
+        cursor: pointer;
+      }
+      #painel .voltar span:hover { color: #e6edf3; border-color: #7aa2f7; }
+    </style>
+  </head>
+  <body>
+    <canvas id="grafo"></canvas>
+
+    <div class="barra">
+      <h1>Grafo <span id="contagem"></span></h1>
+      <input id="busca" type="search" placeholder="filtrar notas…" autocomplete="off" />
+      <div class="legenda" id="legenda"></div>
+      <div class="ajuda">clique numa nota · arraste para mover/pan · roda para zoom</div>
+    </div>
+
+    <aside id="painel">
+      <button class="fechar" id="fechar">fechar ✕</button>
+      <div id="conteudo"></div>
+    </aside>
+
+    <script>
+      const DADOS = {"cofre":"second-brain","geradoEm":"2026-12-01T17:44:43.960Z","notas":[{"chave":"00 - início","titulo":"00 - Início","grupo":"raiz","caminho":"00 - Início.md","texto":"---\ntipo: índice\natualizado: 2026-12-01\ntags: [inicio, moc]\n---\n\n# Segundo Cérebro — Início\n\nPonto de entrada do cofre. Todo o resto do grafo cresce a partir daqui.\n\n## Mapas de conteúdo\n- [[MOC - Método]] — como as notas nascem, crescem e se conectam\n- [[MOC - Aprendizado]] — como eu estudo e retenho\n- [[MOC - Projetos]] — o que está em andamento\n- [[MOC - Ideias]] — sementes ainda sem forma\n\n## Por onde começar\n- [[Como usar este cofre]] — regras de convivência com o cofre\n- [[Second Brain (PARA)]] — a arquitetura geral\n- [[Wikilinks]] — a sintaxe que transforma texto em rede\n\n## Rituais\n1. Manhã: [[Captura de Ideias]] do que apareceu dormindo.\n2. Tarde: escrever ou ampliar uma [[Nota Atômica]].\n3. Noite: [[Escrita Diária]] e uma rodada de [[Revisão Espaçada]].\n\n> Uma nota que não linka para nada é uma folha solta. Uma nota com cinco links é um bairro.\n","grau":11,"saidas":["moc - método","moc - aprendizado","moc - projetos","moc - ideias","como usar este cofre","second brain (para)","wikilinks","captura de ideias","nota atômica","escrita diária","revisão espaçada"],"entradas":[]},{"chave":"bairros e comércio","titulo":"Bairros e Comércio","grupo":"projetos","caminho":"projetos/Bairros e Comércio.md","texto":"---\ntipo: projeto\ntags: [cidade, simulacao]\n---\n\n# Bairros e Comércio\n\nCamada de simulação do [[Projeto Cidade 3D]]: como um conjunto de regras simples vira tecido urbano legível.\n\n## Regras\n1. Cada bairro tem densidade (0–1) e vocação (residencial, misto, comercial).\n2. Quarteirão herda a densidade do bairro com ruído — vizinhos parecidos, nunca idênticos.\n3. Comércio ocupa os andares térreos das vias principais; o miolo do quarteirão é residencial.\n4. Área verde aparece onde a densidade cai abaixo de um limiar.\n\n## Leitura visual\nAltura comunica densidade, cor comunica vocação, e a fachada comercial cria uma linha contínua que o olho segue — o equivalente urbano de um [[Wikilinks|link]] entre quarteirões.\n\n## O que ainda não funciona\nBairros isolados parecem dioramas separados. Falta a **aresta**: uma via de ligação com fluxo visível. É o mesmo problema de um cofre com grupos sem ponte — ver [[Pensar por associação]].\n\n## Ligado a\n[[Projeto Cidade 3D]] · [[Three.js e Renderização]] · [[MOC - Ideias]]\n","grau":9,"saidas":["projeto cidade 3d","wikilinks","pensar por associação","three.js e renderização","moc - ideias"],"entradas":["moc - ideias","moc - projetos","projeto cidade 3d","three.js e renderização"]},{"chave":"captura de ideias","titulo":"Captura de Ideias","grupo":"notas","caminho":"notas/Captura de Ideias.md","texto":"---\ntipo: nota\ntags: [rotina, inbox]\n---\n\n# Captura de Ideias\n\nCaixa de entrada do cofre. Registrar em 10 segundos, julgar depois — nunca no mesmo momento.\n\n## Regra única\nSe veio à cabeça e não foi escrita, foi perdida. Não existe \"vou lembrar\".\n\n## Onde capturar\n- Celular na rua → nota rápida no inbox.\n- Durante a leitura → uma linha com a página, sem formatar.\n- No meio do código → comentário `// TODO:` e uma linha no inbox no fim do dia.\n\n## Triagem (uma vez por dia)\n1. É ação com prazo? → [[MOC - Projetos]].\n2. É conhecimento? → vira [[Nota Atômica]].\n3. É dúvida? → nota de pergunta, ligada ao assunto.\n4. É ruído? → descarta sem culpa.\n\n## Anti-padrão\nInbox com 400 itens é um cemitério, não uma caixa de entrada. Se a triagem não acontece, o sistema morre — e aí sobra só a [[Escrita Diária]].\n\n## Ligado a\n[[Second Brain (PARA)]] · [[MOC - Método]] · [[MOC - Ideias]]\n","grau":14,"saidas":["moc - projetos","nota atômica","escrita diária","second brain (para)","moc - método","moc - ideias"],"entradas":["00 - início","moc - aprendizado","moc - ideias","moc - método","escrita diária","nota atômica","second brain (para)","zettelkasten"]},{"chave":"como usar este cofre","titulo":"Como usar este cofre","grupo":"notas","caminho":"notas/Como usar este cofre.md","texto":"---\ntipo: nota\ntags: [guia, cofre]\n---\n\n# Como usar este cofre\n\nManual curto do próprio segundo cérebro. Se uma regra aqui não estiver sendo seguida na prática, a regra está errada — não a prática.\n\n## Estrutura\n```\nsecond-brain/\n├── 00 - Início.md        → porta de entrada\n├── mocs/                 → mapas de conteúdo (índices com curadoria)\n├── notas/                → notas atômicas e permanentes\n├── projetos/             → notas de trabalho em andamento\n└── graph.html            → grafo gerado (não editar à mão)\n```\n\n## Abrir no Obsidian\n1. *Open folder as vault* → escolher `second-brain`.\n2. O grafo nativo fica no ícone de rede lateral.\n3. `Ctrl+O` navega por nome; `[[` autocompleta links.\n\n## Regenerar o grafo\nNa raiz do projeto:\n```bash\nbun run graph      # ou: node tools/graph.mjs\n```\nO script lê todos os `.md`, extrai os `[[wikilinks]]`, e reescreve `second-brain/graph.html` com nós, arestas e o texto renderizado de cada nota.\n\n## Convenções\n- Nome de arquivo sem `/` nem `#` ([[Wikilinks]] reserva esses caracteres).\n- Frontmatter com `tipo` e `tags`.\n- Toda nota termina com \"## Ligado a\" e pelo menos dois links.\n- Nota órfã é tarefa pendente, não nota.\n\n## Ligado a\n[[MOC - Método]] · [[Second Brain (PARA)]] · [[Mapa de Conteúdo (MOC)]]\n","grau":9,"saidas":["wikilinks","moc - método","second brain (para)","mapa de conteúdo (moc)"],"entradas":["00 - início","moc - método","moc - projetos","second brain (para)","wikilinks"]},{"chave":"escrita diária","titulo":"Escrita Diária","grupo":"notas","caminho":"notas/Escrita Diária.md","texto":"---\ntipo: nota\ntags: [rotina, escrita]\n---\n\n# Escrita Diária\n\nUma nota por dia, 10 minutos, sem plateia. É o motor que alimenta todo o resto do cofre.\n\n## Formato mínimo\n- O que aconteceu em uma linha.\n- O que aprendi em uma linha (ou link para a [[Nota Atômica]] que nasceu).\n- Uma pergunta em aberto.\n\nTrês linhas contam como dia cumprido.\n\n## Função escondida\nA diária é a **triagem natural** da [[Captura de Ideias]]: escrever o dia força o cérebro a escolher o que importa. Também é onde a [[Revisão Espaçada]] encontra material para reler.\n\n## O que não fazer\n- Não transformar em diário íntimo e detalhado (vira peso e para em uma semana).\n- Não editar o passado. Corrigir é sinal de que a ideia mudou — registre a mudança na nota nova.\n\n## Ligado a\n[[MOC - Método]] · [[MOC - Aprendizado]] · [[Second Brain (PARA)]]\n","grau":12,"saidas":["nota atômica","captura de ideias","revisão espaçada","moc - método","moc - aprendizado","second brain (para)"],"entradas":["00 - início","moc - aprendizado","moc - ideias","moc - método","captura de ideias","revisão espaçada"]},{"chave":"mapa de conteúdo (moc)","titulo":"Mapa de Conteúdo (MOC)","grupo":"notas","caminho":"notas/Mapa de Conteúdo (MOC).md","texto":"---\ntipo: nota\ntags: [organizacao, moc]\n---\n\n# Mapa de Conteúdo (MOC)\n\nMOC é uma nota-índice feita à mão que reúne e ordena as notas de um assunto. Não é lista alfabética: é uma curadoria com opinião.\n\n## MOC não é pasta\n- A pasta diz onde o arquivo mora; o MOC diz **por onde começar** e **em que ordem pensar**.\n- Uma nota pode aparecer em vários MOCs sem ser copiada.\n- MOC velho e desatualizado é pior que MOC nenhum — ele mente sobre o estado do assunto.\n\n## Anatomia\n1. Uma frase dizendo o que aquele território cobre.\n2. Grupos com título (fundação, mecânica, rotina).\n3. Links com meia linha de contexto — nunca link pelado.\n4. Um \"próximo passo\" apontando o que ainda falta.\n\n## Quando criar\nQuando um assunto passa de ~7 notas soltas, ou quando eu me pego procurando a mesma coisa três vezes. Exemplos vivos: [[MOC - Método]], [[MOC - Aprendizado]], [[MOC - Projetos]], [[MOC - Ideias]].\n\n## Ligado a\n[[Zettelkasten]] · [[Wikilinks]] · [[Second Brain (PARA)]]\n","grau":13,"saidas":["moc - método","moc - aprendizado","moc - projetos","moc - ideias","zettelkasten","wikilinks","second brain (para)"],"entradas":["moc - método","como usar este cofre","nota atômica","pensar por associação","wikilinks","zettelkasten"]},{"chave":"moc - aprendizado","titulo":"MOC - Aprendizado","grupo":"mocs","caminho":"mocs/MOC - Aprendizado.md","texto":"---\ntipo: moc\ntags: [aprendizado, estudo]\n---\n\n# MOC — Aprendizado\n\nTudo o que é sobre absorver, reformular e reter.\n\n## Absorver\n- [[Captura de Ideias]] — primeiro registrar, depois julgar\n- [[Pensar por associação]] — leitura como conversa com o que já sei\n\n## Reformular\n- [[Nota Atômica]] — se não consigo escrever em uma frase, não entendi\n- [[Zettelkasten]] — cada nota precisa de pelo menos uma vizinha\n\n## Reter\n- [[Revisão Espaçada]] — 1 dia, 3 dias, 1 semana, 1 mês\n- [[Escrita Diária]] — escrever é a revisão mais honesta\n\n## Aplicar\n- [[MOC - Projetos]] — conhecimento parado apodrece\n- [[Projeto Cidade 3D]] — caso real de estudo virando código\n\n## Método em uma linha\nLer → capturar → atomizar → ligar → revisar → usar. Ver [[MOC - Método]].\n","grau":17,"saidas":["captura de ideias","pensar por associação","nota atômica","zettelkasten","revisão espaçada","escrita diária","moc - projetos","projeto cidade 3d","moc - método"],"entradas":["00 - início","moc - projetos","escrita diária","mapa de conteúdo (moc)","nota atômica","revisão espaçada","second brain (para)","projeto cidade 3d"]},{"chave":"moc - ideias","titulo":"MOC - Ideias","grupo":"mocs","caminho":"mocs/MOC - Ideias.md","texto":"---\ntipo: moc\ntags: [ideias, incubadora]\n---\n\n# MOC — Ideias\n\nZona de coisas ainda sem forma. Uma ideia fica aqui até conseguir uma [[Nota Atômica]] própria ou virar [[Projeto Cidade 3D|projeto]].\n\n## Sementes\n- Cidade como grafo: cada [[Bairros e Comércio|bairro]] é um nó e as ruas são as arestas — igualzinho a este cofre, só que em 3D.\n- Renderizar o próprio segundo cérebro como terreno: [[Three.js e Renderização]] já faz a parte difícil.\n- Uma nota por dia gerada automaticamente a partir da [[Escrita Diária]].\n\n## Como uma semente cresce\n1. Aparece em [[Captura de Ideias]].\n2. Sobrevive a duas semanas sem ser apagada.\n3. Ganha link para algo existente ([[Pensar por associação]]).\n4. Vira [[Nota Atômica]] ou entra em [[MOC - Projetos]].\n\n## Descarte\nIdeia descartada não é apagada: vira uma linha em \"Descartadas\" com o motivo. O motivo é o que tem valor depois.\n","grau":15,"saidas":["nota atômica","projeto cidade 3d","bairros e comércio","three.js e renderização","escrita diária","captura de ideias","pensar por associação","moc - projetos"],"entradas":["00 - início","captura de ideias","mapa de conteúdo (moc)","pensar por associação","bairros e comércio","projeto cidade 3d","three.js e renderização"]},{"chave":"moc - método","titulo":"MOC - Método","grupo":"mocs","caminho":"mocs/MOC - Método.md","texto":"---\ntipo: moc\ntags: [metodo, organizacao]\n---\n\n# MOC — Método\n\nMapa das notas que descrevem *como* este cofre funciona. Se algo aqui mudar, este é o lugar de atualizar primeiro.\n\n## Fundação\n- [[Second Brain (PARA)]] — as quatro gavetas: Projetos, Áreas, Recursos, Arquivo\n- [[Zettelkasten]] — notas que conversam entre si em vez de pastas mudas\n- [[Nota Atômica]] — uma ideia por nota, escrita com as próprias palavras\n\n## Mecânica\n- [[Wikilinks]] — ligações explícitas entre arquivos `.md`\n- [[Mapa de Conteúdo (MOC)]] — o índice que dá direção a um assunto\n- [[Pensar por associação]] — por que rede bate hierarquia\n\n## Rotina\n- [[Captura de Ideias]] — a caixa de entrada nunca dorme\n- [[Escrita Diária]] — o hábito que alimenta tudo\n- [[Revisão Espaçada]] — o que volta, fica\n\n## Próximo passo\nAbrir [[Como usar este cofre]] e seguir as convenções descritas lá.\n","grau":17,"saidas":["second brain (para)","zettelkasten","nota atômica","wikilinks","mapa de conteúdo (moc)","pensar por associação","captura de ideias","escrita diária","revisão espaçada","como usar este cofre"],"entradas":["00 - início","moc - aprendizado","captura de ideias","como usar este cofre","escrita diária","mapa de conteúdo (moc)","zettelkasten"]},{"chave":"moc - projetos","titulo":"MOC - Projetos","grupo":"mocs","caminho":"mocs/MOC - Projetos.md","texto":"---\ntipo: moc\ntags: [projetos]\n---\n\n# MOC — Projetos\n\nCoisas com começo, meio e entrega. Projeto que não termina vira Área (ver [[Second Brain (PARA)]]).\n\n## Ativos\n- [[Projeto Cidade 3D]] — ilha procedural com bairros e comércio em Three.js\n  - [[Three.js e Renderização]] — o motor e as escolhas técnicas\n  - [[Bairros e Comércio]] — a camada de simulação urbana\n\n## Em observação\n- [[Como usar este cofre]] — o cofre em si é um projeto vivo\n\n## Critério de saída\nUm projeto sai daqui quando: existe uma nota de encerramento, os links para ele foram redistribuídos, e o que sobrou de conhecimento virou [[Nota Atômica]] em [[MOC - Aprendizado]].\n","grau":14,"saidas":["second brain (para)","projeto cidade 3d","three.js e renderização","bairros e comércio","como usar este cofre","nota atômica","moc - aprendizado"],"entradas":["00 - início","moc - aprendizado","moc - ideias","captura de ideias","mapa de conteúdo (moc)","projeto cidade 3d","three.js e renderização"]},{"chave":"nota atômica","titulo":"Nota Atômica","grupo":"notas","caminho":"notas/Nota Atômica.md","texto":"---\ntipo: nota\ntags: [escrita, metodo]\n---\n\n# Nota Atômica\n\nUma nota, uma ideia. Se precisa de \"e também\" no título, são duas notas.\n\n## Teste de atomicidade\n- Consigo resumir em uma frase?\n- Consigo linkar para ela em uma conversa sem explicar pré-ambulo?\n- Se eu apagar as outras notas, essa continua fazendo sentido?\n\nTrês \"sim\" e a nota está pronta. Dois \"sim\" e ela ainda é um rascunho — deixe na [[Captura de Ideias]].\n\n## Formato usado aqui\n```\n---\ntipo: nota\ntags: [assunto]\n---\n\n# Título-afirmação\n\nUma frase que define.\nDuas ou três seções curtas, com [[links]] no meio do texto.\n## Ligado a\n[[vizinha]] · [[vizinha]]\n```\n\n## Escrever com as próprias palavras\nCopiar o trecho do autor é adiar o entendimento. A paráfrase é o teste: se travei, não entendi. Isso é o coração do [[Zettelkasten]] e do [[MOC - Aprendizado]].\n\n## Densidade\nNotas pequenas entram em mais contextos e por isso recebem mais links. Nota de 300 linhas é arquivo, não nota — separar em [[Mapa de Conteúdo (MOC)]] + várias atômicas.\n","grau":15,"saidas":["captura de ideias","zettelkasten","moc - aprendizado","mapa de conteúdo (moc)"],"entradas":["00 - início","moc - aprendizado","moc - ideias","moc - método","moc - projetos","captura de ideias","escrita diária","pensar por associação","revisão espaçada","wikilinks","zettelkasten"]},{"chave":"pensar por associação","titulo":"Pensar por associação","grupo":"notas","caminho":"notas/Pensar por associação.md","texto":"---\ntipo: nota\ntags: [pensamento, rede]\n---\n\n# Pensar por associação\n\nA mente não organiza por pasta; organiza por proximidade e analogia. Um cofre linkado imita a mente — de propósito.\n\n## Hierarquia vs. rede\n- Árvore: cada coisa em um lugar só, um caminho para chegar.\n- Grafo: cada coisa em vários contextos, vários caminhos.\n\nÁrvore é ótima para achar arquivo. Grafo é ótimo para **descobrir** relação — o que é justamente o trabalho de pensar. É por isso que [[Second Brain (PARA)]] usa pastas e [[Wikilinks]] ao mesmo tempo.\n\n## O teste do vizinho\nAo escrever uma nota, pergunto: \"o que já está aqui que discorda disso?\" Se a resposta é nada, a nota ainda não está ligada — e uma [[Nota Atômica]] sem vizinha é semente de [[MOC - Ideias]], não conhecimento.\n\n## Associação produtiva\nLink inesperado não é erro: é hipótese. \"Isso aqui se parece com aquilo\" é o começo de uma ideia nova. O grafo visível do cofre (nós = notas, arestas = `[[links]]`) mostra exatamente os buracos: notas isoladas, grupos sem ponte.\n\n## Ligado a\n[[Zettelkasten]] · [[Mapa de Conteúdo (MOC)]] · [[Nota Atômica]]\n","grau":14,"saidas":["second brain (para)","wikilinks","nota atômica","moc - ideias","zettelkasten","mapa de conteúdo (moc)"],"entradas":["moc - aprendizado","moc - ideias","moc - método","revisão espaçada","second brain (para)","wikilinks","zettelkasten","bairros e comércio"]},{"chave":"projeto cidade 3d","titulo":"Projeto Cidade 3D","grupo":"projetos","caminho":"projetos/Projeto Cidade 3D.md","texto":"---\ntipo: projeto\nstatus: ativo\ntags: [projeto, threejs, cidade]\n---\n\n# Projeto Cidade 3D\n\nIlha procedural renderizada em Three.js, com bairros, comércio e leitura visual do tecido urbano. É o estudo de caso de [[MOC - Aprendizado]] dentro de [[MOC - Projetos]].\n\n## Objetivo\nUma cena navegável (orbitar e zoom) em que a forma dos quarteirões comunica a função do bairro — residencial denso, comércio de rua, área verde.\n\n## Peças\n- [[Three.js e Renderização]] — câmera, luz, instancing, orçamento de frame\n- [[Bairros e Comércio]] — regras que geram a cidade\n- Malha viária — grafo de ruas, ligando quarteirões\n\n## Estado\n- [x] ilha com contorno e terreno\n- [x] bairros com densidade variável\n- [x] comércio como camada de fachada\n- [ ] fachadas com variação por rua\n- [ ] HUD mínima de navegação\n\n## Ideia em aberto\nTratar a cidade como grafo — igual ao grafo deste cofre, mas em 3D. Ver [[MOC - Ideias]]: nós = quarteirões, arestas = ruas, e o caminho mais curto vira animação de tráfego.\n\n## Ligado a\n[[MOC - Projetos]] · [[Three.js e Renderização]] · [[Bairros e Comércio]]\n","grau":11,"saidas":["moc - aprendizado","moc - projetos","three.js e renderização","bairros e comércio","moc - ideias"],"entradas":["moc - aprendizado","moc - ideias","moc - projetos","second brain (para)","bairros e comércio","three.js e renderização"]},{"chave":"revisão espaçada","titulo":"Revisão Espaçada","grupo":"notas","caminho":"notas/Revisão Espaçada.md","texto":"---\ntipo: nota\ntags: [memoria, rotina]\n---\n\n# Revisão Espaçada\n\nRevisar no intervalo em que o esquecimento começa — nem antes (desperdício), nem depois (retrabalho).\n\n## Escala usada aqui\n| Rodada | Quando | O que faço |\n| --- | --- | --- |\n| 1 | 1 dia | reler a nota e reescrever a primeira frase |\n| 2 | 3 dias | acrescentar um link novo |\n| 3 | 1 semana | explicar em voz alta sem olhar |\n| 4 | 1 mês | fundir com nota vizinha ou arquivar |\n\n## Por que reler não basta\nReler dá sensação de domínio sem esforço. O que fixa é **reconstruir**: escrever de novo a partir da memória. É o mesmo motivo pelo qual uma [[Nota Atômica]] precisa ser escrita com minhas palavras.\n\n## Como isso vive no cofre\nUma nota com data de criação antiga e nenhum link novo está morta. A revisão aparece como: link adicional, parágrafo reescrito, ou fusão com [[Zettelkasten|outra ficha]].\n\n## Ligado a\n[[MOC - Aprendizado]] · [[Escrita Diária]] · [[Pensar por associação]]\n","grau":9,"saidas":["nota atômica","zettelkasten","moc - aprendizado","escrita diária","pensar por associação"],"entradas":["00 - início","moc - aprendizado","moc - método","escrita diária"]},{"chave":"second brain (para)","titulo":"Second Brain (PARA)","grupo":"notas","caminho":"notas/Second Brain (PARA).md","texto":"---\ntipo: nota\ntags: [organizacao, para]\n---\n\n# Second Brain (PARA)\n\nSegundo cérebro é um sistema de arquivos e links que existe fora da cabeça. O cérebro serve para pensar, não para armazenar. Ver [[Como usar este cofre]].\n\n## As quatro gavetas\n\n| Gaveta | Pergunta que responde | Exemplo aqui |\n| --- | --- | --- |\n| **P**rojetos | tem prazo e entrega? | [[Projeto Cidade 3D]] |\n| **Á**reas | padrão a manter para sempre? | [[MOC - Aprendizado]] |\n| **R**ecursos | assunto de interesse? | [[Zettelkasten]] |\n| **A**rquivo | acabou, mas vale lembrar? | notas encerradas |\n\n## Regra de movimentação\nTudo nasce em Projetos ou na caixa de entrada ([[Captura de Ideias]]). O que não tem mais prazo escorrega para Áreas ou Recursos. Nada é jogado fora: é arquivado.\n\n## Relação com [[Zettelkasten]]\nPARA organiza *onde* o arquivo mora. Zettelkasten organiza *como* as notas se conectam. Os dois convivem: pastas para velocidade, [[Wikilinks]] para profundidade.\n\n## Sintoma de que está funcionando\nVocê procura uma informação e encontra, no caminho, duas notas que não estava procurando — e uma delas resolve o problema de verdade. Isso é [[Pensar por associação]] em ação.\n","grau":16,"saidas":["como usar este cofre","projeto cidade 3d","moc - aprendizado","zettelkasten","captura de ideias","wikilinks","pensar por associação"],"entradas":["00 - início","moc - método","moc - projetos","captura de ideias","como usar este cofre","escrita diária","mapa de conteúdo (moc)","pensar por associação","zettelkasten"]},{"chave":"three.js e renderização","titulo":"Three.js e Renderização","grupo":"projetos","caminho":"projetos/Three.js e Renderização.md","texto":"---\ntipo: projeto\ntags: [threejs, render, tecnica]\n---\n\n# Three.js e Renderização\n\nDecisões técnicas do [[Projeto Cidade 3D]]: o que custa frame e o que é barato.\n\n## Orçamento\n| Recurso | Alvo | Motivo |\n| --- | --- | --- |\n| draw calls | < 150 | cada material novo é uma chamada |\n| triângulos | < 500k | GPU de notebook comum |\n| texturas | < 40 MB | carregamento em rede doméstica |\n| frame | 16,6 ms | 60 fps com margem |\n\n## Instancing é a alavanca principal\nPrédios repetem geometria e diferem em escala, cor e posição. `InstancedMesh` resolve milhares de caixas com uma draw call — é o que permite a densidade descrita em [[Bairros e Comércio]] sem derrubar o frame.\n\n## Luz\nUma direcional com sombra + ambiente assado é suficiente. Sombras dinâmicas em cena grande custam caro; alternativa é oclusão pintada na cor do material.\n\n## Câmera\nOrbital, com limites de zoom e ângulo para não revelar o vazio além da ilha. Sem controle livre total: a cena é uma maquete, não um mundo.\n\n## Ligado a\n[[Projeto Cidade 3D]] · [[MOC - Projetos]] · [[MOC - Ideias]]\n","grau":8,"saidas":["projeto cidade 3d","bairros e comércio","moc - projetos","moc - ideias"],"entradas":["moc - ideias","moc - projetos","bairros e comércio","projeto cidade 3d"]},{"chave":"wikilinks","titulo":"Wikilinks","grupo":"notas","caminho":"notas/Wikilinks.md","texto":"---\ntipo: nota\ntags: [sintaxe, links]\n---\n\n# Wikilinks\n\nSintaxe de ligação entre arquivos `.md` sem caminho: `[[Nome da nota]]`. É o que transforma uma pasta de arquivos num grafo.\n\n## Formas\n```md\n[[Nota Atômica]]                 → link simples\n[[Nota Atômica|nota pequena]]    → texto exibido diferente\n[[Nota Atômica#Densidade]]       → link para um cabeçalho\n![[imagem.png]]                  → embutir arquivo\n```\n\n## O que o link carrega\nO nome do arquivo é a chave. O texto ao redor é o motivo da ligação. Por isso `[[nota]]` solto numa lista vale menos que \"isso é o oposto de [[Nota Atômica]]\" no meio de um parágrafo.\n\n## Convenções deste cofre\n- Nome do arquivo em Maiúsculas Iniciais, sem `/` e sem `#` (reservados pela sintaxe).\n- Um link só aponta para algo que existe — link quebrado vira dívida.\n- Toda nota termina com um bloco \"Ligado a\".\n\n## Efeito colateral bom\nAo escrever `[[` o editor sugere arquivos existentes, e isso me lembra de conexões que eu não tinha planejado. É [[Pensar por associação]] com autocomplete.\n\n## Ligado a\n[[Zettelkasten]] · [[Mapa de Conteúdo (MOC)]] · [[Como usar este cofre]]\n","grau":13,"saidas":["nota atômica","pensar por associação","zettelkasten","mapa de conteúdo (moc)","como usar este cofre"],"entradas":["00 - início","moc - método","como usar este cofre","mapa de conteúdo (moc)","pensar por associação","second brain (para)","zettelkasten","bairros e comércio"]},{"chave":"zettelkasten","titulo":"Zettelkasten","grupo":"notas","caminho":"notas/Zettelkasten.md","texto":"---\ntipo: nota\ntags: [metodo, zettelkasten]\n---\n\n# Zettelkasten\n\nCaixa de fichas: cada ficha é uma ideia, e o valor está nas ligações — não no acervo.\n\n## Três tipos de ficha\n1. **Fugaz** — captura bruta, descartável ([[Captura de Ideias]]).\n2. **Literária** — o que o autor disse, com fonte.\n3. **Permanente** — a ideia reescrita com minhas palavras ([[Nota Atômica]]).\n\n## Regras que sobreviveram ao teste\n- Toda ficha permanente precisa de pelo menos um link para outra ficha.\n- O título é uma afirmação, não um tema: \"Wikilinks criam atalho\" em vez de \"Wikilinks\".\n- Se duas fichas dizem quase a mesma coisa, elas se fundem — ou uma linka a outra explicando a diferença.\n\n## Por que funciona\nCada link é uma decisão de contexto. Ao escrever `[[Revisão Espaçada]]` eu estou dizendo *por que* essas duas ideias se tocam. Isso é [[Pensar por associação]] materializado em texto.\n\n## Diferença de pasta\nPasta responde \"onde guardo\". Link responde \"com o que isso se parece\". Ver [[Second Brain (PARA)]] para o papel das pastas.\n\n## Ligado a\n[[Mapa de Conteúdo (MOC)]] · [[Wikilinks]] · [[MOC - Método]]\n","grau":15,"saidas":["captura de ideias","nota atômica","pensar por associação","second brain (para)","mapa de conteúdo (moc)","wikilinks","moc - método"],"entradas":["moc - aprendizado","moc - método","mapa de conteúdo (moc)","nota atômica","pensar por associação","revisão espaçada","second brain (para)","wikilinks"]}],"arestas":[{"de":"00 - início","para":"moc - método"},{"de":"00 - início","para":"moc - aprendizado"},{"de":"00 - início","para":"moc - projetos"},{"de":"00 - início","para":"moc - ideias"},{"de":"00 - início","para":"como usar este cofre"},{"de":"00 - início","para":"second brain (para)"},{"de":"00 - início","para":"wikilinks"},{"de":"00 - início","para":"captura de ideias"},{"de":"00 - início","para":"nota atômica"},{"de":"00 - início","para":"escrita diária"},{"de":"00 - início","para":"revisão espaçada"},{"de":"moc - aprendizado","para":"captura de ideias"},{"de":"moc - aprendizado","para":"pensar por associação"},{"de":"moc - aprendizado","para":"nota atômica"},{"de":"moc - aprendizado","para":"zettelkasten"},{"de":"moc - aprendizado","para":"revisão espaçada"},{"de":"moc - aprendizado","para":"escrita diária"},{"de":"moc - aprendizado","para":"moc - projetos"},{"de":"moc - aprendizado","para":"projeto cidade 3d"},{"de":"moc - aprendizado","para":"moc - método"},{"de":"moc - ideias","para":"nota atômica"},{"de":"moc - ideias","para":"projeto cidade 3d"},{"de":"moc - ideias","para":"bairros e comércio"},{"de":"moc - ideias","para":"three.js e renderização"},{"de":"moc - ideias","para":"escrita diária"},{"de":"moc - ideias","para":"captura de ideias"},{"de":"moc - ideias","para":"pensar por associação"},{"de":"moc - ideias","para":"moc - projetos"},{"de":"moc - método","para":"second brain (para)"},{"de":"moc - método","para":"zettelkasten"},{"de":"moc - método","para":"nota atômica"},{"de":"moc - método","para":"wikilinks"},{"de":"moc - método","para":"mapa de conteúdo (moc)"},{"de":"moc - método","para":"pensar por associação"},{"de":"moc - método","para":"captura de ideias"},{"de":"moc - método","para":"escrita diária"},{"de":"moc - método","para":"revisão espaçada"},{"de":"moc - método","para":"como usar este cofre"},{"de":"moc - projetos","para":"second brain (para)"},{"de":"moc - projetos","para":"projeto cidade 3d"},{"de":"moc - projetos","para":"three.js e renderização"},{"de":"moc - projetos","para":"bairros e comércio"},{"de":"moc - projetos","para":"como usar este cofre"},{"de":"moc - projetos","para":"nota atômica"},{"de":"moc - projetos","para":"moc - aprendizado"},{"de":"captura de ideias","para":"moc - projetos"},{"de":"captura de ideias","para":"nota atômica"},{"de":"captura de ideias","para":"escrita diária"},{"de":"captura de ideias","para":"second brain (para)"},{"de":"captura de ideias","para":"moc - método"},{"de":"captura de ideias","para":"moc - ideias"},{"de":"como usar este cofre","para":"wikilinks"},{"de":"como usar este cofre","para":"moc - método"},{"de":"como usar este cofre","para":"second brain (para)"},{"de":"como usar este cofre","para":"mapa de conteúdo (moc)"},{"de":"escrita diária","para":"nota atômica"},{"de":"escrita diária","para":"captura de ideias"},{"de":"escrita diária","para":"revisão espaçada"},{"de":"escrita diária","para":"moc - método"},{"de":"escrita diária","para":"moc - aprendizado"},{"de":"escrita diária","para":"second brain (para)"},{"de":"mapa de conteúdo (moc)","para":"moc - método"},{"de":"mapa de conteúdo (moc)","para":"moc - aprendizado"},{"de":"mapa de conteúdo (moc)","para":"moc - projetos"},{"de":"mapa de conteúdo (moc)","para":"moc - ideias"},{"de":"mapa de conteúdo (moc)","para":"zettelkasten"},{"de":"mapa de conteúdo (moc)","para":"wikilinks"},{"de":"mapa de conteúdo (moc)","para":"second brain (para)"},{"de":"nota atômica","para":"captura de ideias"},{"de":"nota atômica","para":"zettelkasten"},{"de":"nota atômica","para":"moc - aprendizado"},{"de":"nota atômica","para":"mapa de conteúdo (moc)"},{"de":"pensar por associação","para":"second brain (para)"},{"de":"pensar por associação","para":"wikilinks"},{"de":"pensar por associação","para":"nota atômica"},{"de":"pensar por associação","para":"moc - ideias"},{"de":"pensar por associação","para":"zettelkasten"},{"de":"pensar por associação","para":"mapa de conteúdo (moc)"},{"de":"revisão espaçada","para":"nota atômica"},{"de":"revisão espaçada","para":"zettelkasten"},{"de":"revisão espaçada","para":"moc - aprendizado"},{"de":"revisão espaçada","para":"escrita diária"},{"de":"revisão espaçada","para":"pensar por associação"},{"de":"second brain (para)","para":"como usar este cofre"},{"de":"second brain (para)","para":"projeto cidade 3d"},{"de":"second brain (para)","para":"moc - aprendizado"},{"de":"second brain (para)","para":"zettelkasten"},{"de":"second brain (para)","para":"captura de ideias"},{"de":"second brain (para)","para":"wikilinks"},{"de":"second brain (para)","para":"pensar por associação"},{"de":"wikilinks","para":"nota atômica"},{"de":"wikilinks","para":"pensar por associação"},{"de":"wikilinks","para":"zettelkasten"},{"de":"wikilinks","para":"mapa de conteúdo (moc)"},{"de":"wikilinks","para":"como usar este cofre"},{"de":"zettelkasten","para":"captura de ideias"},{"de":"zettelkasten","para":"nota atômica"},{"de":"zettelkasten","para":"pensar por associação"},{"de":"zettelkasten","para":"second brain (para)"},{"de":"zettelkasten","para":"mapa de conteúdo (moc)"},{"de":"zettelkasten","para":"wikilinks"},{"de":"zettelkasten","para":"moc - método"},{"de":"bairros e comércio","para":"projeto cidade 3d"},{"de":"bairros e comércio","para":"wikilinks"},{"de":"bairros e comércio","para":"pensar por associação"},{"de":"bairros e comércio","para":"three.js e renderização"},{"de":"bairros e comércio","para":"moc - ideias"},{"de":"projeto cidade 3d","para":"moc - aprendizado"},{"de":"projeto cidade 3d","para":"moc - projetos"},{"de":"projeto cidade 3d","para":"three.js e renderização"},{"de":"projeto cidade 3d","para":"bairros e comércio"},{"de":"projeto cidade 3d","para":"moc - ideias"},{"de":"three.js e renderização","para":"projeto cidade 3d"},{"de":"three.js e renderização","para":"bairros e comércio"},{"de":"three.js e renderização","para":"moc - projetos"},{"de":"three.js e renderização","para":"moc - ideias"}]};
+
+      const CORES = {
+        raiz: "#f0b429",
+        mocs: "#7aa2f7",
+        notas: "#9ece6a",
+        projetos: "#f7768e",
+        ausente: "#6e7681",
+      };
+      const NOMES = {
+        raiz: "raiz",
+        mocs: "MOCs",
+        notas: "notas",
+        projetos: "projetos",
+        ausente: "não escritas",
+      };
+
+      const porChave = new Map(DADOS.notas.map((n) => [n.chave, n]));
+      const vizinhos = new Map(DADOS.notas.map((n) => [n.chave, new Set()]));
+      for (const a of DADOS.arestas) {
+        vizinhos.get(a.de)?.add(a.para);
+        vizinhos.get(a.para)?.add(a.de);
+      }
+
+      const canvas = document.querySelector("#grafo");
+      const ctx = canvas.getContext("2d");
+      const busca = document.querySelector("#busca");
+      const painel = document.querySelector("#painel");
+      const conteudo = document.querySelector("#conteudo");
+
+      let largura = 0, altura = 0, dpr = 1;
+      const vista = { x: 0, y: 0, z: 1 };
+      let selecionada = null;
+      let hover = null;
+      let filtro = "";
+      let arrastando = null;
+      let pan = null;
+      let moveu = false;
+
+      const nos = DADOS.notas.map((n, i) => {
+        const ang = (i / DADOS.notas.length) * Math.PI * 2;
+        const r = 120 + (i % 5) * 40;
+        return {
+          ...n,
+          x: Math.cos(ang) * r,
+          y: Math.sin(ang) * r,
+          vx: 0,
+          vy: 0,
+          raio: 6 + Math.min(n.grau, 10) * 1.5,
+        };
+      });
+      const noPorChave = new Map(nos.map((n) => [n.chave, n]));
+      const arestas = DADOS.arestas
+        .map((a) => ({ de: noPorChave.get(a.de), para: noPorChave.get(a.para) }))
+        .filter((a) => a.de && a.para);
+
+      document.querySelector("#contagem").textContent =
+        `· ${DADOS.notas.length} notas · ${DADOS.arestas.length} ligações`;
+
+      const legenda = document.querySelector("#legenda");
+      for (const [g, cor] of Object.entries(CORES)) {
+        if (!nos.some((n) => n.grupo === g)) continue;
+        const item = document.createElement("span");
+        item.innerHTML = `<i style="background:${cor}"></i>${NOMES[g] || g}`;
+        legenda.appendChild(item);
+      }
+
+      function redimensionar() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        largura = window.innerWidth;
+        altura = window.innerHeight;
+        canvas.width = Math.round(largura * dpr);
+        canvas.height = Math.round(altura * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener("resize", redimensionar);
+      redimensionar();
+
+      function paraMundo(sx, sy) {
+        return { x: (sx - largura / 2 - vista.x) / vista.z, y: (sy - altura / 2 - vista.y) / vista.z };
+      }
+      function paraTela(x, y) {
+        return { x: x * vista.z + largura / 2 + vista.x, y: y * vista.z + altura / 2 + vista.y };
+      }
+
+      // ── simulação ────────────────────────────────────────────────
+      function simular() {
+        const repulsao = 5200;
+        const mola = 0.0022;
+        const comprimento = 105;
+        const gravidade = 0.0016;
+
+        for (let i = 0; i < nos.length; i++) {
+          const a = nos[i];
+          for (let j = i + 1; j < nos.length; j++) {
+            const b = nos[j];
+            let dx = b.x - a.x;
+            let dy = b.y - a.y;
+            const d2 = dx * dx + dy * dy + 40;
+            if (d2 > 400000) continue;
+            const f = repulsao / d2;
+            const d = Math.sqrt(d2);
+            dx = (dx / d) * f;
+            dy = (dy / d) * f;
+            a.vx -= dx; a.vy -= dy;
+            b.vx += dx; b.vy += dy;
+          }
+        }
+
+        for (const a of arestas) {
+          const dx = a.para.x - a.de.x;
+          const dy = a.para.y - a.de.y;
+          const d = Math.sqrt(dx * dx + dy * dy) || 1;
+          const f = (d - comprimento) * mola;
+          const ux = (dx / d) * f;
+          const uy = (dy / d) * f;
+          a.de.vx += ux; a.de.vy += uy;
+          a.para.vx -= ux; a.para.vy -= uy;
+        }
+
+        for (const n of nos) {
+          n.vx -= n.x * gravidade;
+          n.vy -= n.y * gravidade;
+          if (n === arrastando) { n.vx = 0; n.vy = 0; continue; }
+          n.vx *= 0.86;
+          n.vy *= 0.86;
+          const v = Math.hypot(n.vx, n.vy);
+          if (v > 24) { n.vx = (n.vx / v) * 24; n.vy = (n.vy / v) * 24; }
+          n.x += n.vx;
+          n.y += n.vy;
+        }
+      }
+
+      // ── desenho ──────────────────────────────────────────────────
+      function combina(n) {
+        if (!filtro) return true;
+        return n.titulo.toLowerCase().includes(filtro) || (n.grupo || "").includes(filtro);
+      }
+
+      function desenhar() {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, largura, altura);
+
+        const foco = selecionada || hover;
+        const ligados = foco ? vizinhos.get(foco.chave) : null;
+
+        for (const a of arestas) {
+          const destaque = foco && (a.de === foco || a.para === foco);
+          const p1 = paraTela(a.de.x, a.de.y);
+          const p2 = paraTela(a.para.x, a.para.y);
+          ctx.strokeStyle = destaque ? "rgba(122,162,247,0.75)" : "rgba(255,255,255,0.11)";
+          ctx.lineWidth = destaque ? 1.6 : 1;
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.stroke();
+        }
+
+        for (const n of nos) {
+          const p = paraTela(n.x, n.y);
+          const cor = CORES[n.grupo] || "#8b949e";
+          const ativo = combina(n);
+          const relacionado = !foco || n === foco || ligados?.has(n.chave);
+          const opacidade = ativo && relacionado ? 1 : 0.22;
+          const r = n.raio * Math.min(vista.z, 1.8);
+
+          ctx.globalAlpha = opacidade;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+          if (n.grupo === "ausente") {
+            ctx.setLineDash([3, 3]);
+            ctx.strokeStyle = cor;
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+            ctx.setLineDash([]);
+          } else {
+            ctx.fillStyle = cor;
+            ctx.fill();
+          }
+
+          if (n === selecionada) {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, r + 5, 0, Math.PI * 2);
+            ctx.strokeStyle = cor;
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          }
+
+          const destaque = n === selecionada || n === hover;
+          if (vista.z > 0.55 || destaque) {
+            ctx.font = `${destaque ? "600 " : ""}${Math.min(13, 11 * Math.max(vista.z, 1))}px ui-sans-serif, system-ui, sans-serif`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "top";
+            ctx.fillStyle = destaque ? "#e6edf3" : "#8b949e";
+            ctx.fillText(noLabel(n), p.x, p.y + r + 5);
+          }
+          ctx.globalAlpha = 1;
+        }
+      }
+
+      function noLabel(n) {
+        const t = n.titulo;
+        return t.length > 26 ? `${t.slice(0, 25)}…` : t;
+      }
+
+      function laco() {
+        simular();
+        desenhar();
+        requestAnimationFrame(laco);
+      }
+      laco();
+
+      // ── interação ────────────────────────────────────────────────
+      function noEm(sx, sy) {
+        const m = paraMundo(sx, sy);
+        let melhor = null;
+        let menorDist = Infinity;
+        for (const n of nos) {
+          const d = Math.hypot(n.x - m.x, n.y - m.y);
+          const alcance = (n.raio + 10) / Math.max(vista.z, 0.4);
+          if (d <= alcance && d < menorDist) { menorDist = d; melhor = n; }
+        }
+        return melhor;
+      }
+
+      canvas.addEventListener("pointerdown", (e) => {
+        const alvo = noEm(e.clientX, e.clientY);
+        moveu = false;
+        if (alvo) {
+          arrastando = alvo;
+          canvas.setPointerCapture(e.pointerId);
+        } else {
+          pan = { x: e.clientX - vista.x, y: e.clientY - vista.y };
+          canvas.classList.add("arrastando");
+        }
+      });
+
+      canvas.addEventListener("pointermove", (e) => {
+        if (arrastando) {
+          const m = paraMundo(e.clientX, e.clientY);
+          arrastando.x = m.x;
+          arrastando.y = m.y;
+          moveu = true;
+          return;
+        }
+        if (pan) {
+          vista.x = e.clientX - pan.x;
+          vista.y = e.clientY - pan.y;
+          moveu = true;
+          return;
+        }
+        hover = noEm(e.clientX, e.clientY);
+        canvas.style.cursor = hover ? "pointer" : "grab";
+      });
+
+      canvas.addEventListener("pointerup", (e) => {
+        if (arrastando && !moveu) abrir(arrastando.chave);
+        arrastando = null;
+        pan = null;
+        canvas.classList.remove("arrastando");
+      });
+
+      canvas.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        const antes = paraMundo(e.clientX, e.clientY);
+        const fator = Math.exp(-e.deltaY * 0.0015);
+        vista.z = Math.min(3, Math.max(0.25, vista.z * fator));
+        const depois = paraMundo(e.clientX, e.clientY);
+        vista.x += (depois.x - antes.x) * vista.z;
+        vista.y += (depois.y - antes.y) * vista.z;
+      }, { passive: false });
+
+      busca.addEventListener("input", () => {
+        filtro = busca.value.trim().toLowerCase();
+      });
+
+      document.querySelector("#fechar").addEventListener("click", fechar);
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") fechar();
+      });
+
+      function fechar() {
+        selecionada = null;
+        painel.classList.remove("aberto");
+      }
+
+      // ── markdown mínimo ──────────────────────────────────────────
+      function escapar(s) {
+        return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      }
+
+      function linkHtml(nome, apelido) {
+        const alvo = porChave.get(nome.trim().normalize("NFC").toLowerCase());
+        const texto = escapar(apelido || nome.trim());
+        if (!alvo) return `<a class="wl quebrado">${texto}</a>`;
+        return `<a class="wl${alvo.grupo === "ausente" ? " quebrado" : ""}" data-nota="${alvo.chave}">${texto}</a>`;
+      }
+
+      function embutido(s) {
+        s = escapar(s);
+        // código inline fica intacto: um [[exemplo]] dentro de crase é texto, não link
+        const guardados = [];
+        s = s.replace(/`([^`]+)`/g, (_, codigo) => {
+          guardados.push(codigo);
+          return `\u0001${guardados.length - 1}\u0001`;
+        });
+        s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+        s = s.replace(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g, (_, alvo, apelido) =>
+          linkHtml(alvo, apelido),
+        );
+        s = s.replace(/\u0001(\d+)\u0001/g, (_, i) => `<code>${guardados[Number(i)]}</code>`);
+        return s;
+      }
+
+      function markdown(md) {
+        const linhas = md.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").split(/\r?\n/);
+        const out = [];
+        let lista = null; // "ul" | "ol"
+        let tabela = null;
+        let codigo = false;
+        let paragrafo = [];
+
+        const fechaParagrafo = () => {
+          if (paragrafo.length) {
+            out.push(`<p>${paragrafo.join(" ")}</p>`);
+            paragrafo = [];
+          }
+        };
+        const fechaLista = () => {
+          if (lista) { out.push(`</${lista}>`); lista = null; }
+        };
+        const fechaTabela = () => {
+          if (tabela) { out.push(`</tbody></table>`); tabela = null; }
+        };
+        const fechaTudo = () => { fechaParagrafo(); fechaLista(); fechaTabela(); };
+
+        for (let i = 0; i < linhas.length; i++) {
+          const linha = linhas[i];
+          const t = linha.trim();
+
+          if (t.startsWith("```")) {
+            if (codigo) { out.push("</code></pre>"); codigo = false; }
+            else { fechaTudo(); out.push("<pre><code>"); codigo = true; }
+            continue;
+          }
+          if (codigo) { out.push(escapar(linha)); continue; }
+
+          if (!t) { fechaTudo(); continue; }
+
+          const h = t.match(/^(#{1,4})\s+(.*)$/);
+          if (h) {
+            fechaTudo();
+            const nivel = Math.min(h[1].length, 3);
+            out.push(`<h${nivel}>${embutido(h[2])}</h${nivel}>`);
+            continue;
+          }
+
+          if (/^(-{3,}|\*{3,})$/.test(t)) { fechaTudo(); out.push("<hr />"); continue; }
+
+          if (t.startsWith("|") && linhas[i + 1]?.includes("---")) {
+            fechaTudo();
+            const celulas = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+            const cabecalho = celulas(t);
+            out.push("<table><thead><tr>" + cabecalho.map((c) => `<th>${embutido(c)}</th>`).join("") + "</tr></thead><tbody>");
+            tabela = true;
+            i++;
+            continue;
+          }
+          if (tabela) {
+            if (t.startsWith("|")) {
+              const celulas = t.replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+              out.push("<tr>" + celulas.map((c) => `<td>${embutido(c)}</td>`).join("") + "</tr>");
+              continue;
+            }
+            fechaTabela();
+          }
+
+          if (t.startsWith(">")) {
+            fechaTudo();
+            out.push(`<blockquote>${embutido(t.replace(/^>\s?/, ""))}</blockquote>`);
+            continue;
+          }
+
+          const item = t.match(/^([-*+]|\d+[.)])\s+(.*)$/);
+          if (item) {
+            fechaParagrafo();
+            const tipo = /\d/.test(item[1]) ? "ol" : "ul";
+            if (lista !== tipo) { fechaLista(); out.push(`<${tipo}>`); lista = tipo; }
+            out.push(`<li>${embutido(item[2])}</li>`);
+            continue;
+          }
+
+          if (lista === "ul" && /^\s{2,}\S/.test(linha)) {
+            out.push(`<li>${embutido(t)}</li>`);
+            continue;
+          }
+
+          fechaLista();
+          paragrafo.push(embutido(t));
+        }
+
+        if (codigo) out.push("</code></pre>");
+        fechaTudo();
+        return out.join("\n");
+      }
+
+      // ── painel ───────────────────────────────────────────────────
+      function abrir(chave) {
+        const nota = porChave.get(chave);
+        if (!nota) return;
+        selecionada = noPorChave.get(chave) || null;
+
+        const cor = CORES[nota.grupo] || "#8b949e";
+        const voltar = nota.entradas.filter((c) => porChave.has(c));
+
+        conteudo.innerHTML = `
+          <div class="meta">
+            <span class="selo" style="background:${cor}22;color:${cor}">${NOMES[nota.grupo] || nota.grupo}</span>
+            <span>${nota.caminho ? escapar(nota.caminho) : "link sem arquivo"}</span>
+          </div>
+          <h1>${escapar(nota.titulo)}</h1>
+          ${nota.texto ? markdown(nota.texto) : "<p>Nota ainda não escrita.</p>"}
+          ${
+            voltar.length
+              ? `<div class="voltar"><span style="pointer-events:none;border:none">citada por</span>${voltar
+                  .map((c) => `<span data-nota="${c}">${escapar(porChave.get(c).titulo)}</span>`)
+                  .join("")}</div>`
+              : ""
+          }
+        `;
+        painel.classList.add("aberto");
+        painel.scrollTop = 0;
+      }
+
+      painel.addEventListener("click", (e) => {
+        const alvo = e.target.closest("[data-nota]");
+        if (!alvo) return;
+        abrir(alvo.dataset.nota);
+      });
+    </script>
+  </body>
+</html>
