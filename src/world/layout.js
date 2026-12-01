@@ -1,8 +1,7 @@
-import { CITY } from '../config.js';
+import { CITY, ISLAND } from '../config.js';
 import { mulberry32 } from '../lib/random.js';
 import { islandRadiusAt } from './islandShape.js';
 
-// Hierarquia viária: cada nível de subdivisão abre uma via mais estreita.
 const LEVELS = [
   { kind: 'avenue', width: CITY.avenueWidth },
   { kind: 'street', width: CITY.streetWidth },
@@ -11,17 +10,12 @@ const LEVELS = [
   { kind: 'alley', width: CITY.alleyWidth },
 ];
 
-// Quantas gerações de rua a cidade abre antes de fechar o quarteirão.
 const MAX_DEPTH = 5;
 
-// Raio da borda da ilha (início do calçadão) na direção de um ponto.
 function boundaryRadiusAt(x, z) {
   return islandRadiusAt(Math.atan2(z, x));
 }
 
-// Extensão que a via precisa para atravessar o cinturão verde e encostar no
-// calçadão. Mede os dois cantos e o eixo da pista; a folga final deixa a
-// ponta do asfalto escondida sob o deck, sem fresta e sem aparecer na areia.
 function boardwalkReach(originX, originZ, stepX, stepZ, halfWidth, margin) {
   const gapAt = (t, offset) => {
     const x = originX + stepX * t - stepZ * offset;
@@ -43,6 +37,35 @@ function boardwalkReach(originX, originZ, stepX, stepZ, halfWidth, margin) {
     return high;
   };
   return Math.max(reachFor(-halfWidth), reachFor(0), reachFor(halfWidth));
+}
+
+// Classificação espacial clara e coerente dos setores urbanos da ilha:
+// - Centro Tecnológico (skyscrapers): núcleo central compacto
+// - Área Comercial (commerce): setor leste e sudeste
+// - Área Residencial (residential): bairros oeste, noroeste e nordeste
+// - Praças (plaza): respiros cívicos estratégicos no núcleo e no comércio
+function assignBlockZone(block) {
+  const cx = block.centerX;
+  const cz = block.centerZ;
+  const dist = Math.hypot(cx, cz);
+
+  // Praças abertas integradas aos setores de alta densidade
+  if (block.id === 13 || block.id === 30) {
+    return 'plaza';
+  }
+
+  // Núcleo Tecnológico (arranha-céus futurísticos)
+  if (dist < 74 && cx > -48 && cx < 64 && cz > -62 && cz < 45) {
+    return 'skyscrapers';
+  }
+
+  // Área Comercial (leste / sul-central)
+  if ((cx > 12 && cz > -16) || (cx > -26 && cz > 52)) {
+    return 'commerce';
+  }
+
+  // Área Residencial (restante da malha urbana)
+  return 'residential';
 }
 
 export function createLayout(config = CITY) {
@@ -73,7 +96,7 @@ export function createLayout(config = CITY) {
     const w = rect.maxX - rect.minX;
     const d = rect.maxZ - rect.minZ;
     const sidewalk = Math.min(sidewalkWidth, Math.min(w, d) * 0.2);
-    blocks.push({
+    const block = {
       id: blocks.length,
       minX: rect.minX,
       maxX: rect.maxX,
@@ -83,19 +106,18 @@ export function createLayout(config = CITY) {
       centerZ: (rect.minZ + rect.maxZ) / 2,
       sidewalk,
       radius: Math.min(cornerRadius, Math.min(w, d) * 0.22),
-      // Área interna do quarteirão: onde entram casas, prédios e comércio.
       lot: {
         minX: rect.minX + sidewalk,
         maxX: rect.maxX - sidewalk,
         minZ: rect.minZ + sidewalk,
         maxZ: rect.maxZ - sidewalk,
       },
-    });
+      zone: 'residential',
+    };
+    block.zone = assignBlockZone(block);
+    blocks.push(block);
   };
 
-  // Subdivisão recursiva: o retângulo é cortado por uma via, e cada lado é
-  // recortado de novo por uma via mais estreita. O resultado são quarteirões
-  // de tamanhos variados, ligados por avenidas, ruas, vielas e becos.
   const split = (rect, level) => {
     const w = rect.maxX - rect.minX;
     const d = rect.maxZ - rect.minZ;
@@ -145,8 +167,6 @@ export function createLayout(config = CITY) {
   split({ minX, maxX, minZ, maxZ }, 0);
 
   // --- Asfalto sem sobreposição --------------------------------------------
-  // Cada via corre entre as travessias perpendiculares; os cruzamentos são
-  // pavimentados uma única vez, então nada se sobrepõe no mesmo plano.
   const roadRects = [];
   const roadSegments = [];
   const intersections = [];
@@ -185,7 +205,6 @@ export function createLayout(config = CITY) {
 
       roadRects.push({ x: v.offset, z: (start + end) / 2, w: v.width, d: end - start });
       intersections.push({ x: v.offset, z: h.offset, w: v.width, d: end - start });
-
       z = Math.max(z, end);
     }
 
@@ -248,10 +267,7 @@ export function createLayout(config = CITY) {
   }
 
   // --- Travessias de pedestres ----------------------------------------------
-  // As vias se encontram em T (cada uma termina na outra), então a faixa vai
-  // na entrada de cada via que encosta em outra, a poucos metros do encontro.
   const crossings = [];
-
   for (const street of streets) {
     if (street.to - street.from < 15) continue;
     const perpendicular = street.axis === 'z' ? horizontal : vertical;
@@ -276,43 +292,62 @@ export function createLayout(config = CITY) {
     }
   }
 
-  // --- Vias que continuam até o calçadão ------------------------------------
-  for (const street of streets) {
-    const ends = [];
-    if (street.axis === 'z') {
-      if (Math.abs(street.from - minZ) < 0.01) {
-        ends.push({ x: street.offset, z: minZ, dx: 0, dz: -1 });
-      }
-      if (Math.abs(street.to - maxZ) < 0.01) {
-        ends.push({ x: street.offset, z: maxZ, dx: 0, dz: 1 });
-      }
-    } else {
-      if (Math.abs(street.from - minX) < 0.01) {
-        ends.push({ x: minX, z: street.offset, dx: -1, dz: 0 });
-      }
-      if (Math.abs(street.to - maxX) < 0.01) {
-        ends.push({ x: maxX, z: street.offset, dx: 1, dz: 0 });
-      }
-    }
+  // --- Apenas duas saídas externas limpas: avenida sul (parque) e acesso leste (aeroporto) ---
+  const southTheta = Math.PI / 2;
+  let amusementAnchor = {
+    x: 3.35,
+    z: islandRadiusAt(southTheta) + ISLAND.boardwalkWidth,
+  };
+  let airportAnchor = { x: 148, z: -33.1 };
 
-    for (const end of ends) {
+  for (const street of streets) {
+    // 1. Avenida principal sul até a esplanada e o píer do parque
+    if (street.axis === 'z' && street.kind === 'avenue' && Math.abs(street.to - maxZ) < 0.01) {
       const length = Math.max(
         stubLength,
-        boardwalkReach(end.x, end.z, end.dx, end.dz, street.width / 2, 3),
+        boardwalkReach(street.offset, maxZ, 0, 1, street.width / 2, 3),
       );
+      const theta = Math.atan2(islandRadiusAt(southTheta), street.offset);
+      amusementAnchor = {
+        x: street.offset,
+        z: islandRadiusAt(theta) + ISLAND.boardwalkWidth,
+      };
       roadRects.push({
-        x: end.x + end.dx * (length / 2),
-        z: end.z + end.dz * (length / 2),
-        w: street.axis === 'z' ? street.width : length,
-        d: street.axis === 'z' ? length : street.width,
+        x: street.offset,
+        z: maxZ + length / 2,
+        w: street.width,
+        d: length,
       });
       roadSegments.push({
-        axis: street.axis,
-        offset: street.axis === 'z' ? end.x : end.z,
-        from: street.axis === 'z'
-          ? end.z + end.dz * length
-          : end.x + end.dx * length,
-        to: street.axis === 'z' ? end.z : end.x,
+        axis: 'z',
+        offset: street.offset,
+        from: maxZ,
+        to: maxZ + length,
+        width: street.width,
+        kind: street.kind,
+      });
+    }
+
+    // 2. Via única de acesso leste conectando a malha ao aeroporto
+    if (
+      street.axis === 'x' &&
+      street.kind === 'street' &&
+      Math.abs(street.to - maxX) < 0.01 &&
+      street.offset < 0
+    ) {
+      const length = 26;
+      airportAnchor = { x: maxX + length, z: street.offset };
+      roadRects.push({
+        x: maxX + length / 2,
+        z: street.offset,
+        w: length,
+        d: street.width,
+      });
+      roadSegments.push({
+        axis: 'x',
+        offset: street.offset,
+        from: maxX,
+        to: maxX + length,
         width: street.width,
         kind: street.kind,
       });
@@ -338,5 +373,7 @@ export function createLayout(config = CITY) {
     roadSegments,
     intersections,
     crossings,
+    amusementAnchor,
+    airportAnchor,
   };
 }

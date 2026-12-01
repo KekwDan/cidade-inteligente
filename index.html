@@ -3,14 +3,15 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Cidade 3D</title>
+    <title>Nova Ilha &middot; Cidade Futurística 3D</title>
     <style>
       * { box-sizing: border-box; }
       html, body {
         margin: 0;
         height: 100%;
         overflow: hidden;
-        background: #0d1117;
+        background: #09111d;
+        font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
       }
       #scene {
         display: block;
@@ -21,20 +22,106 @@
         position: fixed;
         left: 18px;
         bottom: 16px;
-        font: 12px/1.6 ui-sans-serif, system-ui, -apple-system, sans-serif;
-        color: rgba(255, 255, 255, 0.6);
+        font-size: 12px;
+        line-height: 1.5;
+        color: rgba(235, 244, 255, 0.72);
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
         pointer-events: none;
         user-select: none;
       }
       .hud strong {
-        color: rgba(255, 255, 255, 0.92);
+        color: #ffffff;
         font-weight: 600;
+      }
+      .ui-panel {
+        position: fixed;
+        top: 16px;
+        right: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        width: 210px;
+        padding: 10px;
+        border-radius: 12px;
+        background: rgba(10, 18, 30, 0.66);
+        border: 1px solid rgba(110, 224, 255, 0.22);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.32);
+        user-select: none;
+      }
+      .ui-title {
+        font-size: 10px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: rgba(168, 234, 255, 0.78);
+        padding: 0 2px;
+      }
+      .ui-sectors {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .ui-btn {
+        appearance: none;
+        width: 100%;
+        text-align: left;
+        padding: 7px 10px;
+        border-radius: 7px;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        background: rgba(255, 255, 255, 0.05);
+        color: rgba(238, 246, 255, 0.88);
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+      }
+      .ui-btn:hover {
+        background: rgba(56, 232, 255, 0.14);
+        border-color: rgba(56, 232, 255, 0.38);
+      }
+      .ui-btn.is-active {
+        background: rgba(56, 232, 255, 0.22);
+        border-color: rgba(56, 232, 255, 0.72);
+        color: #ffffff;
+      }
+      .ui-divider {
+        height: 1px;
+        background: rgba(255, 255, 255, 0.12);
+        margin: 2px 0;
+      }
+      .ui-theme-btn {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .ui-theme-btn::after {
+        content: '';
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #ffd369;
+        box-shadow: 0 0 8px rgba(255, 211, 105, 0.85);
+      }
+      .ui-theme-btn.is-night::after {
+        background: #38e8ff;
+        box-shadow: 0 0 10px rgba(56, 232, 255, 0.95);
       }
     </style>
   </head>
   <body>
     <canvas id="scene"></canvas>
-    <div class="hud"><strong>Ilha &middot; bairros e comércio</strong> &middot; arraste para orbitar &middot; rolagem para zoom</div>
+    <aside id="ui-panel" class="ui-panel" aria-label="Controles da cidade">
+      <div class="ui-title">Setores da Ilha</div>
+      <div class="ui-sectors"></div>
+      <div class="ui-divider"></div>
+      <button id="theme-toggle" type="button" class="ui-btn ui-theme-btn" aria-pressed="false">
+        Iluminação Diurna
+      </button>
+    </aside>
+    <div class="hud">
+      <strong>Nova Ilha &middot; Cidade Futurística</strong> &middot; arraste para orbitar &middot; scroll para zoom &middot; botão direito para mover
+    </div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

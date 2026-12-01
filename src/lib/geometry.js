@@ -20,10 +20,29 @@ export function flatRect(width, depth, x, z, y = 0) {
   return geometry;
 }
 
+// Caixa com centro deslocado para (x, y, z).
+export function boxAt(width, height, depth, x = 0, y = 0, z = 0) {
+  const geometry = new THREE.BoxGeometry(width, height, depth);
+  geometry.translate(x, y, z);
+  return geometry;
+}
+
+// Pinta todas as vértices de uma geometria com uma cor uniforme (vertexColors).
+export function paintGeometry(geometry, hex) {
+  const color = new THREE.Color(hex);
+  const count = geometry.attributes.position.count;
+  const colors = new Float32Array(count * 3);
+  for (let i = 0; i < count; i += 1) {
+    colors[i * 3] = color.r;
+    colors[i * 3 + 1] = color.g;
+    colors[i * 3 + 2] = color.b;
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return geometry;
+}
+
 // Anel centrado na origem. `profile` descreve a distância radial (`r`, em
-// relação a `baseRadius`) e a altura de cada faixa, então o mesmo construtor
-// serve para o calçadão (plano) e para a praia (perfil com duna e declive).
-// `radiusAt(theta)` deforma a borda: todas as faixas acompanham a mesma curva.
+// relação a `baseRadius`) e a altura de cada faixa.
 export function ringRibbon(
   profile,
   segments = 192,
@@ -81,7 +100,7 @@ export function ringRibbon(
 // Disco deitado em XZ com a borda livre: `radiusAt(theta)` devolve o raio de
 // cada ponto do contorno. As UVs ficam em metros de mundo.
 export function discGeometry(radiusAt, segments = 192) {
-  const count = segments + 2; // centro + anel (com a costura repetida)
+  const count = segments + 2;
   const positions = new Float32Array(count * 3);
   const uvs = new Float32Array(count * 2);
 
@@ -111,11 +130,28 @@ export function discGeometry(radiusAt, segments = 192) {
   return geometry;
 }
 
-// Junta várias peças em uma única malha (1 draw call).
+// Junta várias peças em uma única malha (1 draw call) e descarta os rascunhos.
 export function mergeToMesh(geometries, material, name = '') {
   const merged = mergeGeometries(geometries);
   geometries.forEach((geometry) => geometry.dispose());
   const mesh = new THREE.Mesh(merged, material);
   mesh.name = name;
+  return mesh;
+}
+
+// Cria um InstancedMesh otimizado a partir de matrizes e cores opcionais.
+export function createInstancedMesh(geometry, material, matrices, colors = null, name = '') {
+  const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
+  mesh.name = name;
+  const color = new THREE.Color();
+  for (let i = 0; i < matrices.length; i += 1) {
+    mesh.setMatrixAt(i, matrices[i]);
+    if (colors && colors[i]) {
+      color.set(colors[i]);
+      mesh.setColorAt(i, color);
+    }
+  }
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   return mesh;
 }

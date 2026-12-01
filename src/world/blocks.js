@@ -1,53 +1,37 @@
 import * as THREE from 'three';
 import { PALETTE } from '../config.js';
-import { scaleUV } from '../lib/geometry.js';
+import { mergeToMesh, scaleUV } from '../lib/geometry.js';
 import { roundedRectShape } from '../lib/shapes.js';
 import { TILE } from '../textures.js';
 
-// Quarteirões com raio de concordância nos cantos: a calçada curva no
-// cruzamento, como nas esquinas reais, e o lote interno também arredonda.
-// Cada quadra informa o próprio recuo, então vielas e becos ficam com
-// calçada estreita e as avenidas com calçada larga.
+// Quarteirões agrupados em malhas mescladas por camada (3 draw calls no total!)
+// mantendo cantos arredondados e altura uniforme sem Z-fighting.
 export function createBlocks(layout, textures) {
   const group = new THREE.Group();
   group.name = 'blocks';
 
-  const curbMaterial = new THREE.MeshStandardMaterial({
-    color: PALETTE.curb,
-    roughness: 0.92,
-  });
-  const pavingMaterial = new THREE.MeshStandardMaterial({
-    map: textures.sidewalk,
-    roughness: 0.88,
-  });
-  const lotMaterial = new THREE.MeshStandardMaterial({
-    map: textures.lot,
-    roughness: 0.95,
-  });
+  const curbEdge = 0.14;
+  const curveSegments = 8;
 
-  const curbEdge = 0.12;
-  const curveSegments = 10;
+  const slabs = [];
+  const pavings = [];
+  const lots = [];
 
   for (const block of layout.blocks) {
     const width = block.maxX - block.minX;
     const depth = block.maxZ - block.minZ;
     const radius = block.radius ?? 0;
 
-    // Laje: a lateral exposta é a guia da calçada.
+    // Laje / meio-fio
     const slabGeometry = new THREE.ExtrudeGeometry(
       roundedRectShape(width, depth, radius),
       { depth: layout.curbHeight, bevelEnabled: false, curveSegments },
     );
     slabGeometry.rotateX(-Math.PI / 2);
     slabGeometry.translate(block.centerX, 0, block.centerZ);
+    slabs.push(slabGeometry);
 
-    const slab = new THREE.Mesh(slabGeometry, curbMaterial);
-    slab.castShadow = true;
-    slab.receiveShadow = true;
-    slab.name = `block-slab-${block.id}`;
-    group.add(slab);
-
-    // Pavimento da calçada, recuado para deixar a guia visível.
+    // Calçada externa
     const pavingGeometry = new THREE.ShapeGeometry(
       roundedRectShape(
         width - curbEdge * 2,
@@ -57,15 +41,11 @@ export function createBlocks(layout, textures) {
       curveSegments,
     );
     pavingGeometry.rotateX(-Math.PI / 2);
-    pavingGeometry.translate(block.centerX, layout.curbHeight + 0.004, block.centerZ);
+    pavingGeometry.translate(block.centerX, layout.curbHeight + 0.008, block.centerZ);
     scaleUV(pavingGeometry, 1 / TILE.sidewalk, 1 / TILE.sidewalk);
+    pavings.push(pavingGeometry);
 
-    const paving = new THREE.Mesh(pavingGeometry, pavingMaterial);
-    paving.receiveShadow = true;
-    paving.name = `paving-${block.id}`;
-    group.add(paving);
-
-    // Lote interno: área livre para os edifícios.
+    // Lote interno (base dos edifícios ou praças)
     const lotWidth = block.lot.maxX - block.lot.minX;
     const lotDepth = block.lot.maxZ - block.lot.minZ;
     const lotGeometry = new THREE.ShapeGeometry(
@@ -75,16 +55,47 @@ export function createBlocks(layout, textures) {
     lotGeometry.rotateX(-Math.PI / 2);
     lotGeometry.translate(
       (block.lot.minX + block.lot.maxX) / 2,
-      layout.curbHeight + 0.01,
+      layout.curbHeight + 0.016,
       (block.lot.minZ + block.lot.maxZ) / 2,
     );
     scaleUV(lotGeometry, 1 / TILE.lot, 1 / TILE.lot);
-
-    const lot = new THREE.Mesh(lotGeometry, lotMaterial);
-    lot.receiveShadow = true;
-    lot.name = `lot-${block.id}`;
-    group.add(lot);
+    lots.push(lotGeometry);
   }
 
+  const slabMesh = mergeToMesh(
+    slabs,
+    new THREE.MeshStandardMaterial({
+      color: PALETTE.curb,
+      roughness: 0.78,
+      metalness: 0.2,
+    }),
+    'block-curbs',
+  );
+  slabMesh.castShadow = true;
+  slabMesh.receiveShadow = true;
+
+  const pavingMesh = mergeToMesh(
+    pavings,
+    new THREE.MeshStandardMaterial({
+      map: textures.sidewalk,
+      roughness: 0.84,
+      metalness: 0.05,
+    }),
+    'block-sidewalks',
+  );
+  pavingMesh.receiveShadow = true;
+
+  const lotMesh = mergeToMesh(
+    lots,
+    new THREE.MeshStandardMaterial({
+      map: textures.lot,
+      roughness: 0.88,
+      metalness: 0.08,
+    }),
+    'block-lots',
+  );
+  lotMesh.receiveShadow = true;
+
+  group.add(slabMesh, pavingMesh, lotMesh);
   return group;
 }

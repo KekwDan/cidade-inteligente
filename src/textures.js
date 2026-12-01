@@ -5,11 +5,11 @@ import { CITY } from './config.js';
 // Quantos metros cada repetição de textura cobre no mundo.
 export const TILE = {
   asphalt: 7,
-  sidewalk: 3, // 4x4 lajotas por repetição -> lajota de 0.75 m
+  sidewalk: 4,
   lot: 8,
-  ground: 12,
-  sand: 6,
-  boardwalk: 4,
+  ground: 14,
+  sand: 8,
+  boardwalk: 5,
 };
 
 function createCanvas(size) {
@@ -47,57 +47,54 @@ function paintBlotches(ctx, size, random, count, color, alpha) {
 }
 
 function createAsphaltCanvas(seed) {
-  const size = 512;
+  const size = 256;
   const canvas = createCanvas(size);
   const ctx = canvas.getContext('2d');
   const random = mulberry32(seed);
 
-  ctx.fillStyle = '#34383d';
+  ctx.fillStyle = '#252b36';
   ctx.fillRect(0, 0, size, size);
-  paintGrain(ctx, size, random, 24);
-  paintBlotches(ctx, size, random, 18, '18, 20, 24', 0.16);
+  paintGrain(ctx, size, random, 14);
+  paintBlotches(ctx, size, random, 10, '14, 18, 24', 0.18);
 
-  // Agregado graúdo
-  for (let i = 0; i < 3200; i += 1) {
+  // Microtextura sutil de pavimento composto
+  for (let i = 0; i < 900; i += 1) {
     const x = random() * size;
     const y = random() * size;
-    const radius = 0.5 + random() * 1.6;
-    const value = Math.round(58 + random() * 86);
-    ctx.fillStyle = `rgba(${value}, ${value}, ${value + 4}, ${(0.14 + random() * 0.26).toFixed(2)})`;
+    const r = 0.5 + random() * 1.1;
+    const v = Math.round(48 + random() * 44);
+    ctx.fillStyle = `rgba(${v}, ${v + 4}, ${v + 12}, 0.2)`;
     ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
   }
-
   return canvas;
 }
 
 function createSidewalkCanvas(seed) {
-  const size = 512;
+  const size = 256;
   const canvas = createCanvas(size);
   const ctx = canvas.getContext('2d');
   const random = mulberry32(seed);
   const cells = 4;
   const step = size / cells;
 
-  ctx.fillStyle = '#b8b2a7';
+  ctx.fillStyle = '#b4bcc6';
   ctx.fillRect(0, 0, size, size);
-  paintGrain(ctx, size, random, 18);
+  paintGrain(ctx, size, random, 10);
 
-  // Variação de tom por lajota
   for (let x = 0; x < cells; x += 1) {
     for (let y = 0; y < cells; y += 1) {
-      const tone = Math.round((random() - 0.5) * 16);
-      ctx.fillStyle = `rgba(${128 + tone}, ${124 + tone}, ${116 + tone}, 0.14)`;
+      const tone = Math.round((random() - 0.5) * 12);
+      ctx.fillStyle = `rgba(${176 + tone}, ${184 + tone}, ${196 + tone}, 0.2)`;
       ctx.fillRect(x * step, y * step, step, step);
     }
   }
 
-  // Junta entre lajotas
-  ctx.strokeStyle = 'rgba(96, 91, 83, 0.55)';
-  ctx.lineWidth = 4;
+  ctx.strokeStyle = 'rgba(72, 82, 96, 0.45)';
+  ctx.lineWidth = 3;
   for (let i = 0; i <= cells; i += 1) {
-    const p = Math.min(size - 2, i * step);
+    const p = Math.min(size - 1.5, i * step);
     ctx.beginPath();
     ctx.moveTo(p, 0);
     ctx.lineTo(p, size);
@@ -107,128 +104,71 @@ function createSidewalkCanvas(seed) {
     ctx.lineTo(size, p);
     ctx.stroke();
   }
-
-  paintBlotches(ctx, size, random, 6, '70, 66, 60', 0.1);
   return canvas;
 }
 
 function createLotCanvas(seed) {
-  const size = 512;
-  const canvas = createCanvas(size);
-  const ctx = canvas.getContext('2d');
-  const random = mulberry32(seed);
-
-  ctx.fillStyle = '#8d8880';
-  ctx.fillRect(0, 0, size, size);
-  paintGrain(ctx, size, random, 22);
-  paintBlotches(ctx, size, random, 12, '58, 54, 48', 0.14);
-  return canvas;
-}
-
-function createGroundCanvas(seed) {
-  const size = 512;
-  const canvas = createCanvas(size);
-  const ctx = canvas.getContext('2d');
-  const random = mulberry32(seed);
-
-  ctx.fillStyle = '#5e6a51';
-  ctx.fillRect(0, 0, size, size);
-  paintGrain(ctx, size, random, 26);
-  paintBlotches(ctx, size, random, 22, '38, 46, 33', 0.16);
-  paintBlotches(ctx, size, random, 10, '108, 118, 84', 0.12);
-  return canvas;
-}
-
-// Lona do circo: listras verticais que, no cone, saem radiais.
-function createCircusCanvas() {
-  const width = 256;
-  const height = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-
-  const colors = ['#b8473f', '#efe4d3'];
-  const stripes = 8;
-  const step = width / stripes;
-  for (let i = 0; i < stripes; i += 1) {
-    ctx.fillStyle = colors[i % 2];
-    ctx.fillRect(i * step, 0, step + 1, height);
-  }
-
-  const shading = ctx.createLinearGradient(0, 0, 0, height);
-  shading.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
-  shading.addColorStop(0.55, 'rgba(0, 0, 0, 0)');
-  shading.addColorStop(1, 'rgba(0, 0, 0, 0.18)');
-  ctx.fillStyle = shading;
-  ctx.fillRect(0, 0, width, height);
-
-  return canvas;
-}
-
-// Fachada: uma janela por repetição (≈3,2 m de largura por pavimento). A cor
-// de cada prédio vem das vertex colors, então a textura fica neutra.
-function createFacadeCanvas(seed) {
   const size = 256;
   const canvas = createCanvas(size);
   const ctx = canvas.getContext('2d');
   const random = mulberry32(seed);
 
-  ctx.fillStyle = '#f2eee5';
+  ctx.fillStyle = '#8b94a0';
   ctx.fillRect(0, 0, size, size);
-  paintGrain(ctx, size, random, 8);
+  paintGrain(ctx, size, random, 12);
 
-  const wx = size * 0.24;
-  const wy = size * 0.18;
-  const ww = size * 0.52;
-  const wh = size * 0.56;
-
-  const glass = ctx.createLinearGradient(wx, wy, wx + ww, wy + wh);
-  glass.addColorStop(0, '#5d6d7a');
-  glass.addColorStop(0.55, '#3d4a55');
-  glass.addColorStop(1, '#2e3942');
-  ctx.fillStyle = glass;
-  ctx.fillRect(wx, wy, ww, wh);
-
-  ctx.strokeStyle = '#cfc7b8';
-  ctx.lineWidth = 7;
-  ctx.strokeRect(wx, wy, ww, wh);
-  ctx.beginPath();
-  ctx.moveTo(wx + ww / 2, wy);
-  ctx.lineTo(wx + ww / 2, wy + wh);
-  ctx.moveTo(wx, wy + wh * 0.45);
-  ctx.lineTo(wx + ww, wy + wh * 0.45);
-  ctx.stroke();
-
-  ctx.fillStyle = '#ded7c9';
-  ctx.fillRect(wx - 8, wy + wh, ww + 16, 9);
-
+  ctx.strokeStyle = 'rgba(54, 62, 74, 0.24)';
+  ctx.lineWidth = 2;
+  const step = size / 4;
+  for (let i = 0; i <= 4; i += 1) {
+    const p = i * step;
+    ctx.beginPath();
+    ctx.moveTo(p, 0);
+    ctx.lineTo(p, size);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, p);
+    ctx.lineTo(size, p);
+    ctx.stroke();
+  }
   return canvas;
 }
 
-// Deck do calçadão: tábuas corridas no sentido do passeio, com juntas curtas
-// alternadas para a madeira não parecer uma peça única.
-function createBoardwalkCanvas(seed) {
-  const size = 512;
+function createGroundCanvas(seed) {
+  const size = 256;
   const canvas = createCanvas(size);
   const ctx = canvas.getContext('2d');
   const random = mulberry32(seed);
-  const planks = 14;
+
+  ctx.fillStyle = '#3f5a50';
+  ctx.fillRect(0, 0, size, size);
+  paintGrain(ctx, size, random, 16);
+  paintBlotches(ctx, size, random, 14, '28, 44, 38', 0.16);
+  paintBlotches(ctx, size, random, 10, '72, 110, 92', 0.14);
+  return canvas;
+}
+
+// Deck tecnológico da esplanada costeira: painéis modulares compostos.
+function createBoardwalkCanvas(seed) {
+  const size = 256;
+  const canvas = createCanvas(size);
+  const ctx = canvas.getContext('2d');
+  const random = mulberry32(seed);
+  const planks = 8;
   const step = size / planks;
 
-  ctx.fillStyle = '#9a6f47';
+  ctx.fillStyle = '#7b8794';
   ctx.fillRect(0, 0, size, size);
 
   for (let i = 0; i < planks; i += 1) {
-    const tone = Math.round((random() - 0.5) * 28);
-    ctx.fillStyle = `rgb(${154 + tone}, ${110 + Math.round(tone * 0.8)}, ${70 + Math.round(tone * 0.6)})`;
+    const tone = Math.round((random() - 0.5) * 14);
+    ctx.fillStyle = `rgb(${120 + tone}, ${132 + tone}, ${146 + tone})`;
     ctx.fillRect(0, i * step, size, step);
   }
+  paintGrain(ctx, size, random, 10);
 
-  paintGrain(ctx, size, random, 16);
-
-  ctx.strokeStyle = 'rgba(58, 38, 22, 0.5)';
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(42, 52, 64, 0.5)';
+  ctx.lineWidth = 2;
   for (let i = 0; i < planks; i += 1) {
     const y = i * step;
     ctx.beginPath();
@@ -236,45 +176,92 @@ function createBoardwalkCanvas(seed) {
     ctx.lineTo(size, y);
     ctx.stroke();
 
-    const joint = i % 2 === 0 ? size * 0.5 : size * 0.17;
+    const joint = i % 2 === 0 ? size * 0.5 : size * 0.25;
     ctx.beginPath();
     ctx.moveTo(joint, y);
     ctx.lineTo(joint, y + step);
     ctx.stroke();
   }
-
-  paintBlotches(ctx, size, random, 8, '68, 44, 26', 0.1);
   return canvas;
 }
 
+// Areia natural de praia (amarelo dourado realista com variação de grãos).
 function createSandCanvas(seed) {
-  const size = 512;
+  const size = 256;
   const canvas = createCanvas(size);
   const ctx = canvas.getContext('2d');
   const random = mulberry32(seed);
 
-  ctx.fillStyle = '#d8c8a2';
+  ctx.fillStyle = '#e4cb8e';
   ctx.fillRect(0, 0, size, size);
-  paintGrain(ctx, size, random, 26);
-  paintBlotches(ctx, size, random, 14, '176, 156, 118', 0.2);
-  paintBlotches(ctx, size, random, 10, '238, 228, 200', 0.16);
+  paintGrain(ctx, size, random, 22);
+  paintBlotches(ctx, size, random, 14, '196, 166, 102', 0.2);
+  paintBlotches(ctx, size, random, 10, '246, 232, 188', 0.18);
 
-  // Grãos mais claros e conchas
-  for (let i = 0; i < 2200; i += 1) {
+  for (let i = 0; i < 1400; i += 1) {
     const x = random() * size;
     const y = random() * size;
-    const radius = 0.4 + random() * 1.2;
-    const v = 210 + Math.round(random() * 40);
-    ctx.fillStyle = `rgba(${v}, ${v - 12}, ${v - 40}, ${(0.15 + random() * 0.3).toFixed(2)})`;
+    const radius = 0.4 + random() * 1.0;
+    const v = 218 + Math.round(random() * 34);
+    ctx.fillStyle = `rgba(${v}, ${v - 20}, ${v - 68}, ${(0.16 + random() * 0.26).toFixed(2)})`;
     ctx.beginPath();
     ctx.arc(x, y, radius, 0, Math.PI * 2);
     ctx.fill();
   }
-
   return canvas;
 }
 
-// Normal map de ondulação: ondas periódicas em X e Y para repetir sem costura.
+// Fachada modular futurística: gera par albedo + mapa emissivo sincronizado
+// para que janelas acendam seletivamente no modo noturno sem iluminar pilares.
+function createFacadePair(seed, { cols, rows, baseHex, glassTop, glassBottom, glowColors, litChance }) {
+  const size = 256;
+  const albedo = createCanvas(size);
+  const emissive = createCanvas(size);
+  const actx = albedo.getContext('2d');
+  const ectx = emissive.getContext('2d');
+  const random = mulberry32(seed);
+
+  actx.fillStyle = baseHex;
+  actx.fillRect(0, 0, size, size);
+  paintGrain(actx, size, random, 6);
+
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, size, size);
+
+  const cw = size / cols;
+  const ch = size / rows;
+
+  for (let r = 0; r < rows; r += 1) {
+    for (let c = 0; c < cols; c += 1) {
+      const padX = cw * 0.15;
+      const padY = ch * 0.17;
+      const wx = c * cw + padX;
+      const wy = r * ch + padY;
+      const ww = cw - padX * 2;
+      const wh = ch - padY * 2;
+
+      const grad = actx.createLinearGradient(wx, wy, wx, wy + wh);
+      grad.addColorStop(0, glassTop);
+      grad.addColorStop(1, glassBottom);
+      actx.fillStyle = grad;
+      actx.fillRect(wx, wy, ww, wh);
+
+      // Moldura metálica sutil
+      actx.strokeStyle = 'rgba(220, 234, 246, 0.28)';
+      actx.lineWidth = 2;
+      actx.strokeRect(wx, wy, ww, wh);
+
+      if (random() < litChance) {
+        const glow = glowColors[Math.floor(random() * glowColors.length)];
+        ectx.fillStyle = glow;
+        ectx.fillRect(wx + 1, wy + 1, ww - 2, wh - 2);
+      }
+    }
+  }
+
+  return { albedo, emissive };
+}
+
 function createWaterNormalCanvas(seed) {
   const size = 256;
   const canvas = createCanvas(size);
@@ -282,12 +269,10 @@ function createWaterNormalCanvas(seed) {
   const random = mulberry32(seed);
 
   const waves = [];
-  const freqsX = [3, 5, 8];
-  const freqsY = [2, 4, 7];
-  for (const freq of freqsX) {
+  for (const freq of [3, 5, 8]) {
     waves.push({ freq, axis: 'x', amp: 0.4 + random() * 0.5, phase: random() * Math.PI * 2 });
   }
-  for (const freq of freqsY) {
+  for (const freq of [2, 4, 7]) {
     waves.push({ freq, axis: 'y', amp: 0.4 + random() * 0.5, phase: random() * Math.PI * 2 });
   }
 
@@ -304,7 +289,7 @@ function createWaterNormalCanvas(seed) {
   };
 
   const image = ctx.createImageData(size, size);
-  const strength = 2.4;
+  const strength = 2.2;
   for (let y = 0; y < size; y += 1) {
     for (let x = 0; x < size; x += 1) {
       const nx = (height(x - 1, y) - height(x + 1, y)) * strength;
@@ -322,7 +307,6 @@ function createWaterNormalCanvas(seed) {
   return canvas;
 }
 
-// Espuma: gradiente de alfa atravessando a faixa (some nas duas bordas).
 function createFoamCanvas() {
   const width = 64;
   const height = 128;
@@ -332,14 +316,13 @@ function createFoamCanvas() {
   const ctx = canvas.getContext('2d');
 
   const gradient = ctx.createLinearGradient(0, 0, 0, height);
-  gradient.addColorStop(0, 'rgba(255, 255, 255, 0)');
-  gradient.addColorStop(0.34, 'rgba(255, 255, 255, 0.85)');
-  gradient.addColorStop(0.52, 'rgba(255, 255, 255, 0.95)');
-  gradient.addColorStop(0.72, 'rgba(255, 255, 255, 0.5)');
-  gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  gradient.addColorStop(0, 'rgba(220, 250, 255, 0)');
+  gradient.addColorStop(0.35, 'rgba(220, 250, 255, 0.78)');
+  gradient.addColorStop(0.55, 'rgba(235, 252, 255, 0.92)');
+  gradient.addColorStop(0.75, 'rgba(200, 244, 255, 0.42)');
+  gradient.addColorStop(1, 'rgba(200, 244, 255, 0)');
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, width, height);
-
   return canvas;
 }
 
@@ -355,13 +338,43 @@ export function createCityTextures(renderer) {
     return texture;
   };
 
-  const normalFromCanvas = (canvas) => {
+  const linearFromCanvas = (canvas) => {
     const texture = new THREE.CanvasTexture(canvas);
     texture.wrapS = THREE.RepeatWrapping;
     texture.wrapT = THREE.RepeatWrapping;
     texture.anisotropy = Math.min(8, maxAnisotropy);
     return texture;
   };
+
+  const techPair = createFacadePair(CITY.seed + 101, {
+    cols: 2,
+    rows: 2,
+    baseHex: '#cfd9e3',
+    glassTop: '#244963',
+    glassBottom: '#172b3d',
+    glowColors: ['#70eeff', '#a8f6ff', '#ffe29c', '#5ce0d8'],
+    litChance: 0.62,
+  });
+
+  const commercialPair = createFacadePair(CITY.seed + 202, {
+    cols: 2,
+    rows: 2,
+    baseHex: '#dce2e8',
+    glassTop: '#2e5870',
+    glassBottom: '#1c3647',
+    glowColors: ['#8cf2ff', '#ffd584', '#ff98be', '#9effe8'],
+    litChance: 0.72,
+  });
+
+  const residentialPair = createFacadePair(CITY.seed + 303, {
+    cols: 2,
+    rows: 2,
+    baseHex: '#e6e9ec',
+    glassTop: '#3e5e73',
+    glassBottom: '#293e4e',
+    glowColors: ['#ffdfa6', '#ffe9c2', '#a8efff'],
+    litChance: 0.56,
+  });
 
   return {
     asphalt: fromCanvas(createAsphaltCanvas(CITY.seed + 11)),
@@ -370,13 +383,13 @@ export function createCityTextures(renderer) {
     ground: fromCanvas(createGroundCanvas(CITY.seed + 44)),
     sand: fromCanvas(createSandCanvas(CITY.seed + 55)),
     boardwalk: fromCanvas(createBoardwalkCanvas(CITY.seed + 77)),
-    facade: fromCanvas(createFacadeCanvas(CITY.seed + 88)),
-    circus: (() => {
-      const texture = fromCanvas(createCircusCanvas());
-      texture.repeat.set(5, 1);
-      return texture;
-    })(),
-    waterNormal: normalFromCanvas(createWaterNormalCanvas(CITY.seed + 66)),
+    techFacade: fromCanvas(techPair.albedo),
+    techEmissive: fromCanvas(techPair.emissive),
+    commercialFacade: fromCanvas(commercialPair.albedo),
+    commercialEmissive: fromCanvas(commercialPair.emissive),
+    residentialFacade: fromCanvas(residentialPair.albedo),
+    residentialEmissive: fromCanvas(residentialPair.emissive),
+    waterNormal: linearFromCanvas(createWaterNormalCanvas(CITY.seed + 66)),
     foam: fromCanvas(createFoamCanvas()),
   };
 }

@@ -1,73 +1,153 @@
-// Parâmetros globais da cidade. Tudo em metros (1 unidade = 1 m).
+// Parâmetros globais da cidade futurística em metros (1 unidade = 1 m).
 export const CITY = {
   seed: 20261201,
 
-  // Envelope retangular da cidade dentro da ilha
+  // Envelope retangular da malha viária dentro da ilha
   cityWidth: 244,
   cityDepth: 244,
 
-  // Hierarquia viária: cada nível de subdivisão abre uma via mais estreita.
-  // Avenida -> rua -> viela -> beco.
+  // Hierarquia viária: avenida -> rua -> viela -> beco
   avenueWidth: 14,
   streetWidth: 9,
   laneWidth: 5.5,
   alleyWidth: 4,
 
-  // Faixa de rolamento usada na pintura das vias largas
+  // Faixa de rolamento para sinalização e veículos autônomos
   trafficLane: 3.5,
 
   // Quarteirões: tamanho mínimo de lote e recuos
   minBlock: 17,
   sidewalkWidth: 4.5,
-  curbHeight: 0.16,
+  curbHeight: 0.18,
   cornerRadius: 8,
-
-  // Extensão mínima das vias para fora da malha; na prática cada uma segue
-  // até encontrar o calçadão (calculado a partir do contorno da ilha).
   stubLength: 26,
 };
 
-// Ilha: a malha retangular da cidade fica no centro e a borda do terreno é
-// circular. Do centro para fora: cidade, calçadão, areia e mar.
+// Ilha retangular elevada sobre o nível do mar: platô urbano (y = 0),
+// esplanada costeira, muralha/acostamento em torno da ilha e praia de areia apenas no sul.
 export const ISLAND = {
-  landRadius: 192, // raio mínimo do terreno (cobre os cantos da malha e as vias)
-  radiusBias: 26, // irregularidade da borda: enseadas e pontas
-  boardwalkWidth: 16, // largura do calçadão de madeira
-  deckHeight: 0.16, // altura do deck sobre o terreno
-  beachWidth: 34, // faixa de areia entre o calçadão e a água
-  beachCrest: 0.42, // altura da duna
-  segments: 256, // segmentos do círculo (suavidade da borda)
-  waterSize: 4800, // diâmetro do mar
+  landRadius: 172, // referência base
+  minX: -172,
+  maxX: 244, // ala leste ampliada para abrigar o aeroporto
+  minZ: -172,
+  maxZ: 172,
+  cornerRadius: 32,
+  boardwalkWidth: 14,
+  deckHeight: 0.18,
+  waterLevel: -2.4,
+  seawallWidth: 6,
+  beachWidth: 22,
+  segments: 280,
+  waterSize: 4400,
 };
 
-// Mobiliário do calçadão.
-export const BOARDWALK = {
-  benches: 48,
-  benchInset: 3, // recuo da borda do mar (bancos olhando a praia)
-  stalls: 24,
-  stallInset: 6, // recuo da borda da cidade (barracas de frente para o mar)
+export const ESPLANADE = {
+  benches: 44,
+  benchInset: 3.2,
+  kiosks: 16,
+  kioskInset: 5.8,
+  rimLights: 72,
 };
 
 export const RENDER = {
   maxPixelRatio: 2,
   shadowMapSize: 2048,
-  fogNear: 380,
-  fogFar: 1300,
 };
 
 export const PALETTE = {
-  sky: '#a9c4d8',
-  fog: '#b6cbda',
-  marking: '#e9e7df',
-  centerLine: '#d2b04c',
-  curb: '#a8a29a',
-  sea: '#1f5468',
-  foam: '#eaf2f4',
-  wood: '#8a5f3c',
-  benchMetal: '#3c4045',
-  stallPaint: '#eee8dc',
-  stallMetal: '#565c62',
-  canopy: ['#c05a45', '#2f7d8a', '#d9a24a', '#4f8a5b'],
-  roofTile: '#a9573c',
-  flatRoof: '#7d7c76',
+  ground: '#3a4b45',
+  asphalt: '#242933',
+  sidewalk: '#aeb6c0',
+  lot: '#8c949e',
+  curb: '#6e7784',
+  seawall: '#515b68',
+  seawallTrim: '#8c98a8',
+  deck: '#7d8895',
+  marking: '#dce6f2',
+  centerLine: '#38d9f5',
+  seaDay: '#145a73',
+  seaNight: '#081d2e',
+  foam: '#d9f6ff',
+  cyan: '#38e8ff',
+  teal: '#1ee3b5',
+  amber: '#ffb347',
+  magenta: '#ff4f93',
+  violet: '#8e6bff',
+  foliage: ['#2e8569', '#3b9c7b', '#4eb28e'],
+};
+
+export const THEMES = {
+  day: {
+    sky: '#9bc4e2',
+    fog: '#b2d3eb',
+    fogNear: 360,
+    fogFar: 1380,
+    sunColor: '#fff2dc',
+    sunIntensity: 2.85,
+    sunPosition: [215, 340, 175],
+    hemiSky: '#cde4f7',
+    hemiGround: '#3d4945',
+    hemiIntensity: 0.82,
+    exposure: 0.96,
+    windowEmissive: 0.14,
+    neonEmissive: 0.6,
+    lampEmissive: 0.35,
+    seaColor: PALETTE.seaDay,
+    foamOpacity: 0.85,
+    sunDiscColor: '#fff7e6',
+    sunDiscOpacity: 0.95,
+  },
+  night: {
+    sky: '#060c18',
+    fog: '#0a1426',
+    fogNear: 300,
+    fogFar: 1180,
+    sunColor: '#7ca7ff',
+    sunIntensity: 1.0,
+    sunPosition: [-185, 290, -165],
+    hemiSky: '#1b3054',
+    hemiGround: '#0a111d',
+    hemiIntensity: 0.58,
+    exposure: 1.08,
+    windowEmissive: 1.45,
+    neonEmissive: 2.35,
+    lampEmissive: 2.1,
+    seaColor: PALETTE.seaNight,
+    foamOpacity: 0.55,
+    sunDiscColor: '#cfe0ff',
+    sunDiscOpacity: 0.88,
+  },
+};
+
+export const CAMERA_PRESETS = {
+  overview: {
+    label: 'Visão Geral',
+    position: [215, 245, 365],
+    target: [32, 8, 18],
+  },
+  skyscrapers: {
+    label: 'Arranha-Céus',
+    position: [78, 72, 92],
+    target: [12, 22, -18],
+  },
+  commerce: {
+    label: 'Comércio',
+    position: [152, 56, 146],
+    target: [64, 8, 62],
+  },
+  residential: {
+    label: 'Residencial',
+    position: [-156, 56, -114],
+    target: [-68, 5, -52],
+  },
+  airport: {
+    label: 'Aeroporto',
+    position: [298, 76, 146],
+    target: [184, 10, 0],
+  },
+  amusement: {
+    label: 'Parque de Diversões',
+    position: [86, 44, 322],
+    target: [3.4, 14, 244],
+  },
 };

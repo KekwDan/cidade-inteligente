@@ -1,19 +1,24 @@
 import * as THREE from 'three';
-import { RENDER } from '../config.js';
+import { RENDER, THEMES } from '../config.js';
 
-// Luz base da cidade. Vai virar o sistema de dia/noite mais adiante,
-// por isso o sol já é exposto como objeto separado.
-// `extent` é o raio que a sombra precisa cobrir (a ilha inteira).
-export function createLighting(layout, extent = layout.radius + 60) {
+// Sistema único de iluminação Dia / Noite Futurística.
+// Apenas a luz direcional principal projeta sombras para manter o FPS alto.
+export function createLighting(scene, renderer, extent) {
   const group = new THREE.Group();
   group.name = 'lighting';
 
-  const hemi = new THREE.HemisphereLight(0xbed7ea, 0x4a4f42, 0.9);
+  const dayTheme = THEMES.day;
+  const nightTheme = THEMES.night;
+
+  const hemi = new THREE.HemisphereLight(
+    dayTheme.hemiSky,
+    dayTheme.hemiGround,
+    dayTheme.hemiIntensity,
+  );
   group.add(hemi);
 
-  const sun = new THREE.DirectionalLight(0xfff2dc, 2.9);
-  const distance = extent * 1.35;
-  sun.position.set(distance * 0.55, distance * 0.95, distance * 0.42);
+  const sun = new THREE.DirectionalLight(dayTheme.sunColor, dayTheme.sunIntensity);
+  sun.position.set(...dayTheme.sunPosition);
   sun.castShadow = true;
 
   sun.shadow.mapSize.set(RENDER.shadowMapSize, RENDER.shadowMapSize);
@@ -21,14 +26,150 @@ export function createLighting(layout, extent = layout.radius + 60) {
   sun.shadow.camera.right = extent;
   sun.shadow.camera.top = extent;
   sun.shadow.camera.bottom = -extent;
-  sun.shadow.camera.near = 1;
-  sun.shadow.camera.far = distance * 3;
-  sun.shadow.bias = -0.0005;
-  sun.shadow.normalBias = 0.25;
+  sun.shadow.camera.near = 40;
+  sun.shadow.camera.far = 920;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.24;
   sun.shadow.camera.updateProjectionMatrix();
 
-  sun.target.position.set(0, 0, 0);
+  sun.target.position.set(28, 0, 20);
   group.add(sun, sun.target);
 
-  return group;
+  // Astro visível no céu alinhado com a direção exata da luz direcional.
+  const discGeometry = new THREE.SphereGeometry(22, 16, 12);
+  const discMaterial = new THREE.MeshBasicMaterial({
+    color: dayTheme.sunDiscColor,
+    transparent: true,
+    opacity: dayTheme.sunDiscOpacity,
+    fog: false,
+  });
+  const celestialDisc = new THREE.Mesh(discGeometry, discMaterial);
+  celestialDisc.name = 'celestial-disc';
+  group.add(celestialDisc);
+
+  // Registro de materiais que respondem à transição dia/noite.
+  const registeredMaterials = [];
+  let seaMaterial = null;
+  let foamMaterial = null;
+
+  function registerEmissive(material, category = 'neon') {
+    registeredMaterials.push({
+      material,
+      category,
+      baseIntensity: material.emissiveIntensity ?? 1,
+    });
+    return material;
+  }
+
+  function registerWater(seaMat, foamMat) {
+    seaMaterial = seaMat;
+    foamMaterial = foamMat;
+  }
+
+  let targetBlend = 0; // 0 = dia, 1 = noite futurística
+  let currentBlend = 0;
+
+  const tmpColorA = new THREE.Color();
+  const tmpColorB = new THREE.Color();
+  const tmpVecA = new THREE.Vector3();
+  const tmpVecB = new THREE.Vector3();
+
+  function applyBlend(t) {
+    // Céu, névoa e exposição
+    tmpColorA.set(dayTheme.sky);
+    tmpColorB.set(nightTheme.sky);
+    scene.background.copy(tmpColorA).lerp(tmpColorB, t);
+
+    tmpColorA.set(dayTheme.fog);
+    tmpColorB.set(nightTheme.fog);
+    scene.fog.color.copy(tmpColorA).lerp(tmpColorB, t);
+    scene.fog.near = THREE.MathUtils.lerp(dayTheme.fogNear, nightTheme.fogNear, t);
+    scene.fog.far = THREE.MathUtils.lerp(dayTheme.fogFar, nightTheme.fogFar, t);
+
+    renderer.toneMappingExposure = THREE.MathUtils.lerp(dayTheme.exposure, nightTheme.exposure, t);
+
+    // Luz hemisférica
+    tmpColorA.set(dayTheme.hemiSky);
+    tmpColorB.set(nightTheme.hemiSky);
+    hemi.color.copy(tmpColorA).lerp(tmpColorB, t);
+
+    tmpColorA.set(dayTheme.hemiGround);
+    tmpColorB.set(nightTheme.hemiGround);
+    hemi.groundColor.copy(tmpColorA).lerp(tmpColorB, t);
+    hemi.intensity = THREE.MathUtils.lerp(dayTheme.hemiIntensity, nightTheme.hemiIntensity, t);
+
+    // Luz principal (sol -> lua)
+    tmpColorA.set(dayTheme.sunColor);
+    tmpColorB.set(nightTheme.sunColor);
+    sun.color.copy(tmpColorA).lerp(tmpColorB, t);
+    sun.intensity = THREE.MathUtils.lerp(dayTheme.sunIntensity, nightTheme.sunIntensity, t);
+
+    tmpVecA.set(...dayTheme.sunPosition);
+    tmpVecB.set(...nightTheme.sunPosition);
+    sun.position.lerpVectors(tmpVecA, tmpVecB, t);
+    celestialDisc.position.copy(sun.position).normalize().multiplyScalar(1100);
+
+    tmpColorA.set(dayTheme.sunDiscColor);
+    tmpColorB.set(nightTheme.sunDiscColor);
+    discMaterial.color.copy(tmpColorA).lerp(tmpColorB, t);
+    discMaterial.opacity = THREE.MathUtils.lerp(dayTheme.sunDiscOpacity, nightTheme.sunDiscOpacity, t);
+
+    // Emissivos da cidade
+    for (const entry of registeredMaterials) {
+      const dayMult =
+        entry.category === 'window'
+          ? dayTheme.windowEmissive
+          : entry.category === 'lamp'
+            ? dayTheme.lampEmissive
+            : dayTheme.neonEmissive;
+      const nightMult =
+        entry.category === 'window'
+          ? nightTheme.windowEmissive
+          : entry.category === 'lamp'
+            ? nightTheme.lampEmissive
+            : nightTheme.neonEmissive;
+      entry.material.emissiveIntensity =
+        entry.baseIntensity * THREE.MathUtils.lerp(dayMult, nightMult, t);
+    }
+
+    // Mar e espuma
+    if (seaMaterial) {
+      tmpColorA.set(dayTheme.seaColor);
+      tmpColorB.set(nightTheme.seaColor);
+      seaMaterial.color.copy(tmpColorA).lerp(tmpColorB, t);
+    }
+    if (foamMaterial) {
+      foamMaterial.opacity = THREE.MathUtils.lerp(dayTheme.foamOpacity, nightTheme.foamOpacity, t);
+    }
+  }
+
+  function setMode(mode) {
+    targetBlend = mode === 'night' ? 1 : 0;
+  }
+
+  function getMode() {
+    return targetBlend >= 0.5 ? 'night' : 'day';
+  }
+
+  function update(delta) {
+    if (Math.abs(currentBlend - targetBlend) > 0.0005) {
+      const rate = 1 - Math.exp(-delta * 3.8);
+      currentBlend = THREE.MathUtils.lerp(currentBlend, targetBlend, rate);
+      applyBlend(currentBlend);
+    }
+  }
+
+  applyBlend(0);
+
+  return {
+    group,
+    sun,
+    hemi,
+    registerEmissive,
+    registerWater,
+    setMode,
+    getMode,
+    update,
+    syncNow: () => applyBlend(currentBlend),
+  };
 }

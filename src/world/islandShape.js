@@ -1,42 +1,42 @@
 import { ISLAND } from '../config.js';
 
-// Contorno da ilha: soma de ondas de frequências diferentes — enseadas largas,
-// pontas médias e um tremor fino — para a borda não ser um círculo perfeito.
-// A soma é normalizada em 0..1 para o raio nunca cair abaixo do terreno
-// urbano, garantindo que a malha retangular fique sempre dentro da ilha.
-const WAVES = [
-  { freq: 3, phase: 0.9, weight: 0.55 },
-  { freq: 5, phase: -1.7, weight: 0.3 },
-  { freq: 9, phase: 2.4, weight: 0.15 },
-  { freq: 17, phase: 0.4, weight: 0.08 },
-];
-
-const WEIGHT_SUM = WAVES.reduce((sum, wave) => sum + wave.weight, 0);
-
-function wobble(theta) {
-  let value = 0;
-  for (const wave of WAVES) {
-    value += wave.weight * Math.sin(theta * wave.freq + wave.phase);
-  }
-  return value;
-}
-
-// Raio da borda do terreno (calçadão incluso) em um ângulo.
+// Contorno retangular arredondado da ilha: calcula a distância exata da origem
+// até a borda do retângulo [minX, maxX] x [minZ, maxZ] com cantos de raio R.
 export function islandRadiusAt(theta) {
-  return (
-    ISLAND.landRadius +
-    ISLAND.radiusBias * ((wobble(theta) + WEIGHT_SUM) / (WEIGHT_SUM * 2))
-  );
+  const ux = Math.cos(theta);
+  const uz = Math.sin(theta);
+  const r = ISLAND.cornerRadius;
+
+  const limitX = ux >= 0 ? ISLAND.maxX : -ISLAND.minX;
+  const limitZ = uz >= 0 ? ISLAND.maxZ : -ISLAND.minZ;
+  const ax = Math.abs(ux);
+  const az = Math.abs(uz);
+
+  const cx = Math.max(0, limitX - r);
+  const cz = Math.max(0, limitZ - r);
+
+  // Testa primeiro as faces retas (leste/oeste e norte/sul)
+  if (ax > 1e-6) {
+    const tSide = limitX / ax;
+    if (tSide * az <= cz + 1e-6) return tSide;
+  }
+  if (az > 1e-6) {
+    const tTop = limitZ / az;
+    if (tTop * ax <= cx + 1e-6) return tTop;
+  }
+
+  // Canto arredondado: interseção do raio com o círculo de centro (cx, cz) e raio r
+  const b = ax * cx + az * cz;
+  const c = cx * cx + cz * cz - r * r;
+  return b + Math.sqrt(Math.max(0, b * b - c));
 }
 
-// Deslocamento em relação ao raio mínimo: é o que as faixas (calçadão, areia)
-// somam ao próprio raio-base para acompanhar a mesma borda.
+// Deslocamento em relação ao raio-base para compor faixas paralelas à borda.
 export function islandOffsetAt(theta) {
   return islandRadiusAt(theta) - ISLAND.landRadius;
 }
 
-// Raio e direção da normal (para fora) na borda, para o mobiliário acompanhar
-// a curva da costa em vez de olhar para um centro imaginário.
+// Raio e normal externa da borda para alinhar bancos, quiosques e balizadores.
 export function islandFrameAt(theta) {
   const step = 0.002;
   const radius = islandRadiusAt(theta);
@@ -46,7 +46,6 @@ export function islandFrameAt(theta) {
   const cos = Math.cos(theta);
   const sin = Math.sin(theta);
 
-  // Tangente da curva (derivada da posição) e normal para fora.
   const tangentX = slope * cos - radius * sin;
   const tangentZ = slope * sin + radius * cos;
   const normalX = tangentZ;
