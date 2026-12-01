@@ -14,6 +14,7 @@ export function createSceneSetup(canvas) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = THEMES.day.exposure;
   renderer.shadowMap.enabled = true;
+  // PCFSoftShadowMap foi removido no three 0.187; PCF é o filtro de borda suave disponível.
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const scene = new THREE.Scene();

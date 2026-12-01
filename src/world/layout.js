@@ -12,6 +12,33 @@ const LEVELS = [
 
 const MAX_DEPTH = 5;
 
+// Pontos icônicos de Recife reservados dentro da malha urbana.
+export const LANDMARK_BLOCKS = {
+  29: 'historic', // Rua do Bom Jesus / Recife Antigo
+  30: 'portodigital', // Núcleo tecnológico portuário
+  31: 'marcozero', // Praça do Marco Zero e armazéns do porto
+};
+
+// Canal de maré a leste da malha, com a ponte estaiada sobre ele.
+export const CANAL = {
+  minX: 288,
+  maxX: 314,
+  minZ: -132,
+  maxZ: 250,
+  waterY: 0.07,
+};
+
+export const BRIDGE = {
+  z: 212,
+  fromX: 258,
+  toX: 349,
+  towerX: 301,
+  deckY: 6.2,
+};
+
+// Bairro histórico da margem leste do canal.
+export const EAST_BANK = { minX: 322, maxX: 398, minZ: 118, maxZ: 262 };
+
 function boundaryRadiusAt(x, z) {
   return islandRadiusAt(Math.atan2(z, x));
 }
@@ -46,6 +73,9 @@ function boardwalkReach(originX, originZ, stepX, stepZ, halfWidth, margin) {
 // - Área Residencial (residential): bairros oeste, noroeste e nordeste
 // - Praças (plaza): respiros cívicos estratégicos no núcleo e no comércio
 function assignBlockZone(block) {
+  const landmark = LANDMARK_BLOCKS[block.id];
+  if (landmark) return landmark;
+
   const cx = block.centerX;
   const cz = block.centerZ;
   const dist = Math.hypot(cx, cz);
@@ -382,5 +412,32 @@ export function createLayout(config = CITY) {
     crossings,
     amusementAnchor,
     airportAnchor,
+    landmarks: {
+      blocks: LANDMARK_BLOCKS,
+      canal: CANAL,
+      bridge: BRIDGE,
+      eastBank: EAST_BANK,
+    },
+    // Áreas onde vegetação e mobiliário urbano não devem entrar.
+    landmarkExclusions: [
+      {
+        minX: CANAL.minX - 8,
+        maxX: CANAL.maxX + 8,
+        minZ: CANAL.minZ - 8,
+        maxZ: CANAL.maxZ + 8,
+      },
+      {
+        minX: BRIDGE.fromX - 2,
+        maxX: BRIDGE.toX + 2,
+        minZ: BRIDGE.z - 14,
+        maxZ: BRIDGE.z + 14,
+      },
+      {
+        minX: EAST_BANK.minX - 4,
+        maxX: EAST_BANK.maxX + 4,
+        minZ: EAST_BANK.minZ - 4,
+        maxZ: EAST_BANK.maxZ + 4,
+      },
+    ],
   };
 }

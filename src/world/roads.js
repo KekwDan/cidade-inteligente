@@ -58,7 +58,8 @@ export function createRoadNetwork(layout, textures, lighting) {
 
   // --- Sinalização viária futurística --------------------------------------
   const white = [];
-  const cyanGuides = [];
+  const yellow = [];
+  const bikeLanes = [];
 
   for (const segment of layout.roadSegments) {
     const { axis, offset, width, kind } = segment;
@@ -70,9 +71,13 @@ export function createRoadNetwork(layout, textures, lighting) {
 
     const half = width / 2;
 
-    // Eixo central: guias luminosas ciano sutis para condução autônoma
-    pushLine(cyanGuides, axis, offset - CENTER_OFFSET, LINE_WIDTH, from, to);
-    pushLine(cyanGuides, axis, offset + CENTER_OFFSET, LINE_WIDTH, from, to);
+    // Faixa dupla amarela contínua no eixo da via
+    if (width >= 11) {
+      pushLine(yellow, axis, offset - CENTER_OFFSET, LINE_WIDTH, from, to);
+      pushLine(yellow, axis, offset + CENTER_OFFSET, LINE_WIDTH, from, to);
+    } else {
+      pushLine(yellow, axis, offset, LINE_WIDTH, from, to);
+    }
 
     if (width >= 12) {
       pushLine(white, axis, offset - layout.trafficLane, LINE_WIDTH, from, to, DASH);
@@ -81,6 +86,15 @@ export function createRoadNetwork(layout, textures, lighting) {
 
     pushLine(white, axis, offset - (half - EDGE_INSET), LINE_WIDTH, from, to);
     pushLine(white, axis, offset + (half - EDGE_INSET), LINE_WIDTH, from, to);
+
+    // Ciclofaixa vermelha ligando a orla ao centro pelas avenidas
+    if (kind === 'avenue' && width >= 11) {
+      for (const side of [-1, 1]) {
+        const laneOffset = offset + side * (half - 2.35);
+        bikeLanes.push(lineRect(axis, laneOffset, 2.5, (from + to) / 2, to - from));
+        pushLine(white, axis, laneOffset + side * 1.3, 0.1, from, to, { on: 1.6, off: 1.6 });
+      }
+    }
   }
 
   const zebraAlongZ = (centerX, centerZ, span) => {
@@ -100,7 +114,7 @@ export function createRoadNetwork(layout, textures, lighting) {
   };
 
   for (const crossing of layout.crossings) {
-    if (crossing.width < 7) continue;
+    if (crossing.width < 5.5) continue;
     const span = crossing.width - 1.4;
     if (crossing.axis === 'z') {
       zebraAlongZ(crossing.offset, crossing.at, span);
@@ -110,23 +124,32 @@ export function createRoadNetwork(layout, textures, lighting) {
   }
 
   const whiteMat = new THREE.MeshStandardMaterial({
-    color: PALETTE.marking,
-    roughness: 0.65,
+    color: '#f2efe2',
+    roughness: 0.7,
+    metalness: 0.04,
+  });
+  const yellowMat = new THREE.MeshStandardMaterial({
+    color: '#f2c531',
+    roughness: 0.62,
     metalness: 0.05,
   });
-  const cyanMat = new THREE.MeshStandardMaterial({
-    color: '#9cf6ff',
-    emissive: PALETTE.centerLine,
-    emissiveIntensity: 0.85,
-    roughness: 0.35,
+  const bikeMat = new THREE.MeshStandardMaterial({
+    color: '#9c3b2c',
+    roughness: 0.86,
+    metalness: 0.05,
   });
-  if (lighting) lighting.registerEmissive(cyanMat, 'neon');
 
   const whiteMarkings = mergeToMesh(white, whiteMat, 'markings-white');
-  const cyanMarkings = mergeToMesh(cyanGuides, cyanMat, 'markings-cyan');
+  const yellowMarkings = mergeToMesh(yellow, yellowMat, 'markings-yellow');
   whiteMarkings.receiveShadow = true;
-  cyanMarkings.receiveShadow = true;
-  group.add(whiteMarkings, cyanMarkings);
+  yellowMarkings.receiveShadow = true;
+  group.add(whiteMarkings, yellowMarkings);
+
+  if (bikeLanes.length > 0) {
+    const bikeMesh = mergeToMesh(bikeLanes, bikeMat, 'bike-lanes');
+    bikeMesh.receiveShadow = true;
+    group.add(bikeMesh);
+  }
 
   return group;
 }

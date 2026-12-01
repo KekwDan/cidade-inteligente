@@ -3,12 +3,105 @@ import { RENDER, THEMES } from '../config.js';
 
 // Sistema único de iluminação Dia / Noite Futurística.
 // Apenas a luz direcional principal projeta sombras para manter o FPS alto.
+// Céu tropical em degradê: domo com shader próprio no lugar da cor chapada.
+function createSkyDome(dayTheme) {
+  const uniforms = {
+    uTop: { value: new THREE.Color(dayTheme.skyTop) },
+    uHorizon: { value: new THREE.Color(dayTheme.skyHorizon) },
+    uSunColor: { value: new THREE.Color(dayTheme.sunColor) },
+    uSunDir: { value: new THREE.Vector3(0.6, 0.55, 0.4).normalize() },
+    uNight: { value: 0 },
+  };
+
+  const material = new THREE.ShaderMaterial({
+    uniforms,
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    vertexShader: `
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uTop;
+      uniform vec3 uHorizon;
+      uniform vec3 uSunColor;
+      uniform vec3 uSunDir;
+      uniform float uNight;
+      varying vec3 vDir;
+
+      void main() {
+        vec3 dir = normalize(vDir);
+        float height = clamp(dir.y, 0.0, 1.0);
+        vec3 col = mix(uHorizon, uTop, pow(height, 0.55));
+
+        float sun = max(dot(dir, normalize(uSunDir)), 0.0);
+        col += uSunColor * pow(sun, 320.0) * (1.0 - uNight) * 1.35;
+        col += uSunColor * pow(sun, 9.0) * (1.0 - uNight) * 0.18;
+
+        // Névoa quente do horizonte, típica de litoral tropical.
+        col = mix(col, uHorizon * 1.02, pow(1.0 - height, 8.0) * 0.55);
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(2100, 40, 22), material);
+  mesh.name = 'sky-dome';
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -1;
+  return { mesh, uniforms };
+}
+
+// Mapa de ambiente gerado a partir de um degradê equiretangular: dá reflexos
+// de céu aos vidros espelhados das torres sem carregar nenhum HDR externo.
+function createSkyEnvironment(renderer) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+
+  const gradient = ctx.createLinearGradient(0, 0, 0, 256);
+  gradient.addColorStop(0, '#1f6fbe');
+  gradient.addColorStop(0.38, '#79c2ea');
+  gradient.addColorStop(0.5, '#d9eefb');
+  gradient.addColorStop(0.56, '#cdbb96');
+  gradient.addColorStop(1, '#3f5c4a');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 512, 256);
+
+  const glow = ctx.createRadialGradient(96, 74, 0, 96, 74, 92);
+  glow.addColorStop(0, 'rgba(255, 250, 232, 1)');
+  glow.addColorStop(1, 'rgba(255, 250, 232, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 512, 256);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.mapping = THREE.EquirectangularReflectionMapping;
+  texture.colorSpace = THREE.SRGBColorSpace;
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envMap = pmrem.fromEquirectangular(texture).texture;
+  pmrem.dispose();
+  texture.dispose();
+  return envMap;
+}
+
 export function createLighting(scene, renderer, extent) {
   const group = new THREE.Group();
   group.name = 'lighting';
 
   const dayTheme = THEMES.day;
   const nightTheme = THEMES.night;
+
+  const sky = createSkyDome(dayTheme);
+  group.add(sky.mesh);
+
+  scene.environment = createSkyEnvironment(renderer);
+  scene.environmentIntensity = dayTheme.environmentIntensity ?? 0.6;
 
   const hemi = new THREE.HemisphereLight(
     dayTheme.hemiSky,
@@ -89,6 +182,18 @@ export function createLighting(scene, renderer, extent) {
     scene.fog.far = THREE.MathUtils.lerp(dayTheme.fogFar, nightTheme.fogFar, t);
 
     renderer.toneMappingExposure = THREE.MathUtils.lerp(dayTheme.exposure, nightTheme.exposure, t);
+    scene.environmentIntensity = THREE.MathUtils.lerp(
+      dayTheme.environmentIntensity ?? 0.6,
+      nightTheme.environmentIntensity ?? 0.2,
+      t,
+    );
+
+    // Domo atmosférico
+    lerpInto(sky.uniforms.uTop.value, dayTheme.skyTop, nightTheme.skyTop, t);
+    lerpInto(sky.uniforms.uHorizon.value, dayTheme.skyHorizon, nightTheme.skyHorizon, t);
+    sky.uniforms.uSunColor.value.copy(sun.color);
+    sky.uniforms.uSunDir.value.copy(sun.position).normalize();
+    sky.uniforms.uNight.value = t;
 
     // Luz hemisférica
     lerpInto(hemi.color, dayTheme.hemiSky, nightTheme.hemiSky, t);
@@ -166,6 +271,7 @@ export function createLighting(scene, renderer, extent) {
 
   return {
     group,
+    sky,
     sun,
     hemi,
     registerEmissive,

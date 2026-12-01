@@ -6,7 +6,7 @@ import { DRY_BEACH_OFFSET, WATER_Y, sandHeightAt, sandPointAt } from './beach.js
 // População dinâmica da cidade. Tudo é desenhado com InstancedMesh (corpo,
 // cabeça e pets) para manter o FPS alto mesmo com quase mil personagens.
 
-const TOTAL_PEOPLE = 950;
+const TOTAL_PEOPLE = 1700;
 const PET_RATIO = 0.06;
 const CHILD_SCALE = 0.65;
 
@@ -281,9 +281,38 @@ export function createCrowd(layout, lighting, traffic) {
   const skyscrapers = blocksByZone('skyscrapers');
   const residential = blocksByZone('residential');
 
-  addLoopPeople(commerce.concat(plazas), 150, WARDROBE.urban, 0.12);
-  addLoopPeople(skyscrapers, 90, WARDROBE.urban, 0.08);
-  addLoopPeople(residential, 130, WARDROBE.residential, 0.2);
+  addLoopPeople(commerce.concat(plazas), 240, WARDROBE.urban, 0.12);
+  addLoopPeople(skyscrapers, 130, WARDROBE.urban, 0.08);
+  addLoopPeople(residential, 190, WARDROBE.residential, 0.2);
+
+  // --- 3b. Multidão dos marcos: Marco Zero, Porto Digital e margem do canal --
+  const marcos = layout.marcos?.spots ?? [];
+  for (const spot of marcos) {
+    const count = 18 * (spot.weight ?? 3);
+    for (let i = 0; i < count; i += 1) {
+      const angle = random() * Math.PI * 2;
+      const radius = Math.sqrt(random()) * spot.radius;
+      const x = spot.x + Math.cos(angle) * radius;
+      const z = spot.z + Math.sin(angle) * radius;
+      const wander = 2.5 + random() * 5;
+      pushPerson({
+        kind: 'wander',
+        reg: spot.reg ?? 'urban',
+        mode: random() < 0.22 ? 'idle' : 'walk',
+        x,
+        z,
+        homeX: x,
+        homeZ: z,
+        targetX: x,
+        targetZ: z,
+        wander,
+        y: spot.y ?? layout.curbHeight,
+        rot: random() * Math.PI * 2,
+        isChild: random() < 0.18,
+        color: pick(random, WARDROBE.urban),
+      });
+    }
+  }
 
   // --- 4. Arredores do aeroporto (baixa densidade) ----------------------
   const airportAnchor = layout.airportAnchor ?? { x: 280, z: -78 };
@@ -312,7 +341,7 @@ export function createCrowd(layout, lighting, traffic) {
   // --- 5. Pedestres que atravessam na faixa, só no sinal vermelho -------
   const crossers = [];
   if (traffic) {
-    const signals = traffic.signals.slice(0, 10);
+    const signals = traffic.signals.slice(0, 14);
     for (const signal of signals) {
       for (let k = 0; k < 2; k += 1) {
         if (people.length >= TOTAL_PEOPLE) break;
@@ -339,25 +368,29 @@ export function createCrowd(layout, lighting, traffic) {
     }
   }
 
-  // Preenche a população restante com pedestres no comércio.
-  while (people.length < TOTAL_PEOPLE && commerce.length > 0) {
-    const block = commerce[people.length % commerce.length];
+  // Preenche a população restante distribuída por todos os setores.
+  const fillBlocks = commerce.concat(skyscrapers, plazas, residential);
+  while (people.length < TOTAL_PEOPLE && fillBlocks.length > 0) {
+    const block = fillBlocks[people.length % fillBlocks.length];
     pushPerson({
       kind: 'loop',
-      reg: 'urban',
+      reg: block.zone === 'residential' ? 'residential' : 'urban',
       mode: 'walk',
       path: makeLoopPath(block, Math.max(1.4, block.sidewalk * 0.55)),
       progress: random(),
       y: layout.curbHeight,
       isChild: random() < 0.1,
-      color: pick(random, WARDROBE.urban),
+      color: pick(random, block.zone === 'residential' ? WARDROBE.residential : WARDROBE.urban),
     });
   }
 
   // --- 6. Pets: exatamente 6% da população, sempre acompanhados ---------
   const petCount = Math.floor(people.length * PET_RATIO);
   const petOwners = people.filter((person) => {
-    if (person.kind === 'cross' || (person.mode !== 'walk' && person.mode !== 'idle')) return false;
+    if (
+      person.kind === 'cross' ||
+      (person.mode !== 'walk' && person.mode !== 'idle')
+    ) return false;
     if (person.reg === 'airport') return false;
     if (person.reg === 'park') {
       // Apenas a praça de entrada do parque; nunca sobre brinquedos.
@@ -476,6 +509,26 @@ export function createCrowd(layout, lighting, traffic) {
       rot = Math.atan2(point.dx * person.dir, point.dz * person.dir);
       bob = person.mode === 'idle' ? 0 : Math.abs(Math.sin(time * 6.4 + person.phase)) * 0.05;
       roll = person.mode === 'idle' ? Math.sin(time * 1.2 + person.phase) * 0.02 : Math.sin(time * 6.4 + person.phase) * 0.03;
+    } else if (person.kind === 'wander') {
+      if (Math.hypot(person.targetX - person.x, person.targetZ - person.z) < 1.4) {
+        person.targetX = person.homeX + (random() - 0.5) * person.wander * 4;
+        person.targetZ = person.homeZ + (random() - 0.5) * person.wander * 4;
+      }
+      const dx = person.targetX - person.x;
+      const dz = person.targetZ - person.z;
+      const len = Math.hypot(dx, dz) || 1;
+      const dt = time - (person.lastTime ?? time);
+      if (person.mode !== 'idle') {
+        person.x += (dx / len) * person.speed * 0.8 * dt;
+        person.z += (dz / len) * person.speed * 0.8 * dt;
+        rot = Math.atan2(dx, dz);
+        bob = Math.abs(Math.sin(time * 6.2 + person.phase)) * 0.05;
+      } else {
+        rot = (person.rot ?? rot) + Math.sin(time * 0.8 + person.phase) * 0.08;
+        bob = Math.sin(time * 1.6 + person.phase) * 0.012;
+      }
+      person.lastTime = time;
+      y = person.y ?? layout.curbHeight;
     } else if (person.kind === 'park') {
       if (!person.targetX || Math.hypot(person.targetX - person.x, person.targetZ - person.z) < 1.6) {
         person.targetX = lerp(park.cx - park.width / 2 + 6, park.cx + park.width / 2 - 6, random());

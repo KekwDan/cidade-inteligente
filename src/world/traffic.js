@@ -47,7 +47,7 @@ function collectIntersections(layout) {
       const vKind = streetKindAt(layout, 'z', v.offset);
       const hKind = streetKindAt(layout, 'x', h.offset);
       const major = vKind === 'avenue' || hKind === 'avenue';
-      const secondary = vKind === 'street' && hKind === 'street';
+      const secondary = vKind !== 'lane' || hKind !== 'lane';
       if (!major && !secondary) continue;
       if (vKind === 'alley' || hKind === 'alley') continue;
 
@@ -80,8 +80,8 @@ function collectIntersections(layout) {
   // Distribui os semáforos pelos cruzamentos principais, evitando aglomerar.
   const chosen = [];
   for (const candidate of candidates) {
-    if (chosen.length >= 9) break;
-    if (chosen.some((other) => Math.hypot(other.x - candidate.x, other.z - candidate.z) < 52)) continue;
+    if (chosen.length >= 16) break;
+    if (chosen.some((other) => Math.hypot(other.x - candidate.x, other.z - candidate.z) < 24)) continue;
     chosen.push(candidate);
   }
 
@@ -255,13 +255,16 @@ function updateSignal(signal, delta) {
 function createVehicleFleet(layout, lighting) {
   const random = mulberry32(layout.config.seed + 515);
   const corridors = layout.streets
-    .filter((street) => (street.kind === 'avenue' || street.kind === 'street') && street.to - street.from >= 70)
+    .filter((street) => (street.kind === 'avenue' || street.kind === 'street') && street.to - street.from >= 60)
     .sort((a, b) => (a.kind === 'avenue' ? -1 : 1) - (b.kind === 'avenue' ? -1 : 1))
-    .slice(0, 6);
+    .slice(0, 14);
 
   const lanes = [];
-  const palette = ['#e4ecf4', '#cad9e8', '#3e5266', '#d8e8f2', '#7fd8e8', '#f2c14e'];
-  let carIndex = 0;
+  const palette = ['#e4ecf4', '#cad9e8', '#3e5266', '#d8e8f2', '#7fd8e8', '#f2c14e', '#d9694f', '#2fb3b0', '#f4efe6', '#e8792f'];
+  const busPalette = ['#c8322e', '#2c62a8', '#d94a3d', '#1f56a8'];
+  let sedanIndex = 0;
+  let busIndex = 0;
+  let truckIndex = 0;
 
   for (const street of corridors) {
     const span = street.to - street.from;
@@ -276,18 +279,31 @@ function createVehicleFleet(layout, lighting) {
         span,
         cars: [],
       };
-      const count = street.kind === 'avenue' ? 4 : 2;
+      const count = street.kind === 'avenue' ? 6 : 4;
       for (let k = 0; k < count; k += 1) {
-        const progress = ((k + 0.35) / count) * span;
-        lane.cars.push({
+        const progress = ((k + 0.4) / count) * span;
+        const type = street.kind === 'avenue'
+          ? (k === 2 ? 'bus' : 'car')
+          : (k === 3 ? 'truck' : 'car');
+        const car = {
           progress,
           s: dir > 0 ? street.from + progress : street.to - progress,
           speed: 6 + random() * 5,
           cruise: 8.5 + random() * 4.5,
-          color: palette[carIndex % palette.length],
-          slot: carIndex,
-        });
-        carIndex += 1;
+          type,
+          length: type === 'bus' ? 9.8 : type === 'truck' ? 7.0 : CAR_LENGTH,
+          color: type === 'bus'
+            ? busPalette[busIndex % busPalette.length]
+            : type === 'truck'
+              ? ['#dfe4e8', '#c8d2dc', '#e8dcc0'][truckIndex % 3]
+              : palette[sedanIndex % palette.length],
+          slot: type === 'car'
+            ? sedanIndex++
+            : type === 'bus'
+              ? busIndex++
+              : truckIndex++,
+        };
+        lane.cars.push(car);
       }
       lane.cars.sort((a, b) => a.progress - b.progress);
       lanes.push(lane);
@@ -309,8 +325,30 @@ function createVehicleFleet(layout, lighting) {
     null,
   ).geometry;
 
-  const allCars = lanes.flatMap((lane) => lane.cars);
+  // Ônibus urbanos (BRT / Grande Recife) e caminhões leves
+  const busGeo = mergeToMesh(
+    [
+      boxAt(2.4, 2.5, 9.8, 0, 1.55, 0),
+      boxAt(2.46, 0.95, 8.4, 0, 2.15, -0.2),
+      boxAt(2.3, 0.32, 9.4, 0, 0.34, 0),
+    ],
+    null,
+  ).geometry;
+  const truckGeo = mergeToMesh(
+    [
+      boxAt(2.2, 1.9, 2.4, 0, 1.35, 2.2),
+      boxAt(2.3, 2.3, 4.6, 0, 1.7, -1.1),
+      boxAt(2.1, 0.35, 6.8, 0, 0.38, 0),
+    ],
+    null,
+  ).geometry;
+
+  const sedans = lanes.flatMap((lane) => lane.cars).filter((car) => car.type === 'car');
+  const buses = lanes.flatMap((lane) => lane.cars).filter((car) => car.type === 'bus');
+  const trucks = lanes.flatMap((lane) => lane.cars).filter((car) => car.type === 'truck');
+
   const bodyMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.28, metalness: 0.65 });
+  const heavyMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.42, metalness: 0.35 });
   const lightMat = new THREE.MeshStandardMaterial({
     color: '#b5f8ff',
     emissive: PALETTE.cyan,
@@ -320,17 +358,43 @@ function createVehicleFleet(layout, lighting) {
   if (lighting) lighting.registerEmissive(lightMat, 'neon');
 
   const dummy = new THREE.Object3D();
-  const initialMatrices = allCars.map(() => new THREE.Matrix4());
-  const colors = allCars.map((car) => car.color);
-  const bodyMesh = createInstancedMesh(bodyGeo, bodyMat, initialMatrices, colors, 'autonomous-vehicles');
-  const lightMesh = createInstancedMesh(lightGeo, lightMat, initialMatrices, null, 'vehicle-lights');
+  const bodyMesh = createInstancedMesh(
+    bodyGeo,
+    bodyMat,
+    sedans.map(() => new THREE.Matrix4()),
+    sedans.map((car) => car.color),
+    'autonomous-vehicles',
+  );
+  const lightMesh = createInstancedMesh(
+    lightGeo,
+    lightMat,
+    sedans.map(() => new THREE.Matrix4()),
+    null,
+    'vehicle-lights',
+  );
+  const busMesh = createInstancedMesh(
+    busGeo,
+    heavyMat,
+    buses.map(() => new THREE.Matrix4()),
+    buses.map((car) => car.color),
+    'urban-buses',
+  );
+  const truckMesh = createInstancedMesh(
+    truckGeo,
+    heavyMat,
+    trucks.map(() => new THREE.Matrix4()),
+    trucks.map((car) => car.color),
+    'city-trucks',
+  );
   bodyMesh.castShadow = true;
+  busMesh.castShadow = true;
+  truckMesh.castShadow = true;
 
   const group = new THREE.Group();
   group.name = 'traffic';
-  group.add(bodyMesh, lightMesh);
+  group.add(bodyMesh, lightMesh, busMesh, truckMesh);
 
-  return { group, lanes, bodyMesh, lightMesh, dummy };
+  return { group, lanes, bodyMesh, lightMesh, busMesh, truckMesh, dummy };
 }
 
 export function createTrafficNetwork(layout, lighting) {
@@ -340,7 +404,7 @@ export function createTrafficNetwork(layout, lighting) {
   group.name = 'traffic-system';
   group.add(signalGroup, fleet.group);
 
-  const { lanes, bodyMesh, lightMesh, dummy } = fleet;
+  const { lanes, bodyMesh, lightMesh, busMesh, truckMesh, dummy } = fleet;
 
   function canCrossAt(signal, axis) {
     return (
@@ -385,7 +449,7 @@ export function createTrafficNetwork(layout, lighting) {
       for (let i = lane.cars.length - 1; i >= 0; i -= 1) {
         const car = lane.cars[i];
         const ahead = i === lane.cars.length - 1 ? null : lane.cars[i + 1];
-        let gap = ahead ? ahead.progress - car.progress - CAR_LENGTH : Infinity;
+        let gap = ahead ? ahead.progress - car.progress - (ahead.length ?? CAR_LENGTH) : Infinity;
 
         // Semáforos à frente no mesmo eixo
         let signalGap = Infinity;
@@ -416,9 +480,19 @@ export function createTrafficNetwork(layout, lighting) {
         car.speed = Math.max(0, car.speed);
         car.progress += car.speed * delta;
 
+        // Trava física: nunca avança sobre a traseira do veículo à frente.
+        if (ahead && ahead.progress > car.progress) {
+          const limit = ahead.progress - (ahead.length + 0.8);
+          if (car.progress > limit) {
+            car.progress = Math.max(0, limit);
+            car.speed = 0;
+          }
+        }
+
         if (car.progress > lane.span) {
+          // Só reinicia na origem se houver espaço livre para o próprio veículo.
           const startBlocked = lane.cars.some(
-            (other) => other !== car && other.progress < 14 && other.progress < 20,
+            (other) => other !== car && other.progress < car.length + 8,
           );
           if (!startBlocked) {
             car.progress = 0;
@@ -441,13 +515,21 @@ export function createTrafficNetwork(layout, lighting) {
         }
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
-        bodyMesh.setMatrixAt(car.slot, dummy.matrix);
-        lightMesh.setMatrixAt(car.slot, dummy.matrix);
+        if (car.type === 'bus') {
+          busMesh.setMatrixAt(car.slot, dummy.matrix);
+        } else if (car.type === 'truck') {
+          truckMesh.setMatrixAt(car.slot, dummy.matrix);
+        } else {
+          bodyMesh.setMatrixAt(car.slot, dummy.matrix);
+          lightMesh.setMatrixAt(car.slot, dummy.matrix);
+        }
       }
     }
 
     bodyMesh.instanceMatrix.needsUpdate = true;
     lightMesh.instanceMatrix.needsUpdate = true;
+    busMesh.instanceMatrix.needsUpdate = true;
+    truckMesh.instanceMatrix.needsUpdate = true;
   }
 
   update(0);
@@ -465,6 +547,14 @@ export function createTrafficNetwork(layout, lighting) {
     stats: {
       signals: signals.length,
       vehicles: lanes.reduce((total, lane) => total + lane.cars.length, 0),
+      buses: lanes.reduce(
+        (total, lane) => total + lane.cars.filter((car) => car.type === 'bus').length,
+        0,
+      ),
+      trucks: lanes.reduce(
+        (total, lane) => total + lane.cars.filter((car) => car.type === 'truck').length,
+        0,
+      ),
     },
   };
 }

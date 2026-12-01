@@ -15,6 +15,7 @@ import { createWalkways } from './world/walkways.js';
 import { createAmusementPark } from './world/amusementPark.js';
 import { createAirport } from './world/airport.js';
 import { createUrbanLife } from './world/life.js';
+import { createLandmarks } from './world/landmarks.js';
 import { createCrowd } from './world/crowd.js';
 import { createTrafficNetwork } from './world/traffic.js';
 import { createControlsUI } from './ui/controls.js';
@@ -42,6 +43,8 @@ scene.add(coast.group);
 scene.add(createRoadNetwork(layout, textures, lighting));
 scene.add(createBlocks(layout, textures));
 scene.add(createBuildings(layout, textures, lighting));
+const landmarks = createLandmarks(layout, textures, lighting);
+scene.add(landmarks.group);
 scene.add(createWalkways(layout, lighting));
 scene.add(amusement.group);
 scene.add(airport.group);
@@ -72,6 +75,7 @@ renderer.setAnimationLoop(() => {
 
   coast.update(delta);
   orla.update(delta);
+  landmarks.update(delta);
   amusement.update(delta);
   airport.update(delta);
   traffic.update(delta);
@@ -96,4 +100,5 @@ window.__cidade = {
   crowd,
   orla,
   amusement,
+  landmarks,
 };

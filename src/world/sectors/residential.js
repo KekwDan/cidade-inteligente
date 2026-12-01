@@ -10,8 +10,8 @@ import {
   sideRect,
 } from './common.js';
 
-const HOUSE_TONES = ['#eef1f4', '#e3e8ed', '#dce3ea', '#e9ece8'];
-const LOWRISE_TONES = ['#dce3eb', '#d2dbe4', '#e5eaef'];
+const HOUSE_TONES = ['#f2e9d8', '#e8ddc6', '#efe6d2', '#e3d7c0', '#f6efe0'];
+const LOWRISE_TONES = ['#e8ddc6', '#dfd2b8', '#efe6d2', '#e9dbc2'];
 const SIDES = ['south', 'north', 'east', 'west'];
 
 function addModernHouse(rect, base, random, buckets) {
@@ -58,6 +58,10 @@ function addModernHouse(rect, base, random, buckets) {
       uSize.cz,
       PALETTE.amber,
     );
+
+    // Varanda de brises na face sul (sombra nas fachadas de areia)
+    addTrimBox(buckets.trim, uSize.w - 1.2, 0.16, 1.2, uSize.cx, base + groundH + 2.4, uSize.cz + 0.5, '#f6efe0');
+    addTrimBox(buckets.trim, uSize.w - 1.0, 0.8, 0.09, uSize.cx, base + groundH + 2.85, uSize.cz + 1.06, '#b9a98d');
   }
 }
 
@@ -70,7 +74,17 @@ function addLowRiseBuilding(rect, base, random, buckets) {
   if (vol1) buckets.residentialWalls.push(vol1);
 
   const { w, d, cx, cz } = rectSize(rect);
-  addTrimBox(buckets.roof, w + 0.4, 0.28, d + 0.4, cx, base + h1 + 0.14, cz, '#556475');
+  // Telhado de telha cerâmica laranja, como nos prédios de beira-mar do Recife.
+  addTrimBox(buckets.tileRoof, w + 0.7, 0.9, d + 0.7, cx, base + h1 + 0.45, cz, '#bd5834');
+  addTrimBox(buckets.tileRoof, w * 0.6, 0.55, d * 0.6, cx, base + h1 + 1.15, cz, '#c9613c');
+
+  // Varandas contínuas com brises horizontais
+  for (let floor = 1; floor < floors; floor += 1) {
+    const fy = base + floor * 3.1;
+    addTrimBox(buckets.trim, w - 0.8, 0.18, 0.9, cx, fy, cz + d / 2 + 0.2, '#f6efe0');
+    addTrimBox(buckets.trim, w - 0.6, 0.08, 0.08, cx, fy + 0.85, cz + d / 2 + 0.62, '#b9a98d');
+  }
+  addTrimBox(buckets.trim, w + 0.4, 0.28, d + 0.4, cx, base + h1 + 0.14, cz, '#e6dcc6');
 
   // Cobertura jardim/pérgola futurística no topo
   const deckRect = insetRect(rect, Math.min(w, d) * 0.18);

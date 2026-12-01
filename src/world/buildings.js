@@ -7,6 +7,7 @@ import { buildPlazaBlock } from './sectors/plazas.js';
 import { buildResidentialBlock } from './sectors/residential.js';
 import { buildSkyscrapersBlock } from './sectors/skyscrapers.js';
 import { buildMallBlock } from './sectors/mall.js';
+import { buildHistoricBlock } from './sectors/historic.js';
 
 function addSlotMesh(group, geometries, material, name, castShadow = true) {
   if (geometries.length === 0) return null;
@@ -26,6 +27,8 @@ export function createBuildings(layout, textures, lighting) {
     techWalls: [],
     commercialWalls: [],
     residentialWalls: [],
+    historicWalls: [],
+    tileRoof: [],
     trim: [],
     roof: [],
     emissive: [],
@@ -48,6 +51,13 @@ export function createBuildings(layout, textures, lighting) {
       case 'plaza':
         buildPlazaBlock(block, base, buckets, buildingRects);
         break;
+      case 'historic':
+        buildHistoricBlock(block, base, random, buckets, buildingRects);
+        break;
+      // Marco Zero e Porto Digital são construídos pelo módulo de marcos.
+      case 'marcozero':
+      case 'portodigital':
+        break;
       default:
         buildResidentialBlock(block, base, random, buckets, buildingRects);
         break;
@@ -57,14 +67,15 @@ export function createBuildings(layout, textures, lighting) {
   // Expõe retângulos ocupados para que árvores/postes não invadam edifícios.
   layout.buildingRects = buildingRects;
 
+  // Vidro espelhado: metalness alto + mapa de ambiente do céu gera o reflexo azul.
   const techMat = new THREE.MeshStandardMaterial({
     map: textures.techFacade,
     emissive: '#ffffff',
     emissiveMap: textures.techEmissive,
     emissiveIntensity: 0.2,
     vertexColors: true,
-    roughness: 0.36,
-    metalness: 0.35,
+    roughness: 0.14,
+    metalness: 0.72,
   });
   const commercialMat = new THREE.MeshStandardMaterial({
     map: textures.commercialFacade,
@@ -72,8 +83,8 @@ export function createBuildings(layout, textures, lighting) {
     emissiveMap: textures.commercialEmissive,
     emissiveIntensity: 0.2,
     vertexColors: true,
-    roughness: 0.45,
-    metalness: 0.22,
+    roughness: 0.42,
+    metalness: 0.2,
   });
   const residentialMat = new THREE.MeshStandardMaterial({
     map: textures.residentialFacade,
@@ -81,8 +92,23 @@ export function createBuildings(layout, textures, lighting) {
     emissiveMap: textures.residentialEmissive,
     emissiveIntensity: 0.2,
     vertexColors: true,
-    roughness: 0.65,
-    metalness: 0.08,
+    roughness: 0.6,
+    metalness: 0.12,
+  });
+  const historicMat = new THREE.MeshStandardMaterial({
+    map: textures.historicFacade,
+    emissive: '#ffffff',
+    emissiveMap: textures.historicEmissive,
+    emissiveIntensity: 0.2,
+    vertexColors: true,
+    roughness: 0.78,
+    metalness: 0.03,
+  });
+  const tileRoofMat = new THREE.MeshStandardMaterial({
+    map: textures.tileRoof,
+    vertexColors: true,
+    roughness: 0.82,
+    metalness: 0.05,
   });
   const trimMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -106,12 +132,15 @@ export function createBuildings(layout, textures, lighting) {
     lighting.registerEmissive(techMat, 'window');
     lighting.registerEmissive(commercialMat, 'window');
     lighting.registerEmissive(residentialMat, 'window');
+    lighting.registerEmissive(historicMat, 'window');
     lighting.registerEmissive(emissiveMat, 'neon');
   }
 
   addSlotMesh(group, buckets.techWalls, techMat, 'sector-skyscrapers');
   addSlotMesh(group, buckets.commercialWalls, commercialMat, 'sector-commerce');
   addSlotMesh(group, buckets.residentialWalls, residentialMat, 'sector-residential');
+  addSlotMesh(group, buckets.historicWalls, historicMat, 'sector-historic');
+  addSlotMesh(group, buckets.tileRoof, tileRoofMat, 'building-tile-roofs');
   addSlotMesh(group, buckets.trim, trimMat, 'building-trims');
   addSlotMesh(group, buckets.roof, roofMat, 'building-roofs');
   addSlotMesh(group, buckets.emissive, emissiveMat, 'building-emissives', false);

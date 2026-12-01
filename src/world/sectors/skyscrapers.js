@@ -9,8 +9,9 @@ import {
   rectSize,
 } from './common.js';
 
-const SKYSCRAPER_TONES = ['#d5e0eb', '#c6d3e0', '#dde6ef', '#b8c7d8', '#cfdbe7'];
-const ACCENT_LIGHTS = [PALETTE.cyan, PALETTE.teal, '#7ce8ff', '#a2b8ff'];
+// Torres de vidro espelhado azul/esverdeado e torres de concreto areia.
+const SKYSCRAPER_TONES = ['#a8e6d6', '#8fd8ea', '#cfe8f2', '#e8ddc6', '#bfe0e8', '#dfd2b8'];
+const ACCENT_LIGHTS = [PALETTE.cyan, PALETTE.teal, '#7ce8ff', '#ffe0a3'];
 
 // Gera um arranha-céu futurístico com pódio, recuos geométricos, aletas verticais,
 // coroa luminosa e torre/antena sobre o lote, garantindo contato sólido com o solo.
@@ -25,7 +26,7 @@ function buildSkyscraperTower(rect, base, random, buckets) {
   const podiumHeight = 4.2 + random() * 2.4;
 
   // 1. Pódio embasado (ancorado no terreno com leve folga inferior contra frestas)
-  const podiumVol = createVolume(rect, base - 0.04, podiumHeight + 0.04, '#bcc8d6', 3.4, 3.6);
+  const podiumVol = createVolume(rect, base - 0.04, podiumHeight + 0.04, '#e6e2d6', 3.4, 3.6);
   if (podiumVol) buckets.techWalls.push(podiumVol);
   addTrimBox(buckets.trim, w + 0.4, 0.35, d + 0.4, cx, base + podiumHeight + 0.15, cz, trimColor);
   addTrimBox(buckets.emissive, w + 0.2, 0.14, d + 0.2, cx, base + podiumHeight - 0.15, cz, glowColor);
@@ -44,8 +45,16 @@ function buildSkyscraperTower(rect, base, random, buckets) {
   const finCount = Math.max(2, Math.floor(shaft1Size.w / 4.2));
   for (let i = 0; i < finCount; i += 1) {
     const fx = shaft1Rect.minX + ((i + 0.5) / finCount) * shaft1Size.w;
-    addTrimBox(buckets.trim, 0.28, shaft1Height, 0.45, fx, shaft1Bottom + shaft1Height / 2, shaft1Rect.minZ - 0.18, '#7a8a9c');
-    addTrimBox(buckets.trim, 0.28, shaft1Height, 0.45, fx, shaft1Bottom + shaft1Height / 2, shaft1Rect.maxZ + 0.18, '#7a8a9c');
+    addTrimBox(buckets.trim, 0.28, shaft1Height, 0.45, fx, shaft1Bottom + shaft1Height / 2, shaft1Rect.minZ - 0.18, '#f2ece0');
+    addTrimBox(buckets.trim, 0.28, shaft1Height, 0.45, fx, shaft1Bottom + shaft1Height / 2, shaft1Rect.maxZ + 0.18, '#f2ece0');
+  }
+
+  // Brises horizontais contínuos (sombreamento tropical das fachadas de vidro)
+  const briseCount = Math.max(2, Math.floor(shaft1Height / 5.4));
+  for (let i = 1; i < briseCount; i += 1) {
+    const by = shaft1Bottom + (i / briseCount) * shaft1Height;
+    addTrimBox(buckets.trim, shaft1Size.w + 0.5, 0.18, 0.55, shaft1Size.cx, by, shaft1Rect.maxZ + 0.22, '#f6efe0');
+    addTrimBox(buckets.trim, shaft1Size.w + 0.5, 0.18, 0.55, shaft1Size.cx, by, shaft1Rect.minZ - 0.22, '#f6efe0');
   }
 
   // Faixa luminosa horizontal na transição do primeiro recuo

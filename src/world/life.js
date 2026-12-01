@@ -95,12 +95,17 @@ function createTrees(layout, random) {
   const trunkGeo = new THREE.CylinderGeometry(0.16, 0.28, 2.3, 6);
   trunkGeo.translate(0, 1.15, 0);
 
-  // Copa geométrica estilizada em duas camadas
-  const tier1 = new THREE.ConeGeometry(1.55, 2.4, 7);
-  tier1.translate(0, 3.0, 0);
-  const tier2 = new THREE.ConeGeometry(1.15, 1.9, 7);
-  tier2.translate(0, 4.15, 0);
-  const crownGeo = mergeToMesh([tier1, tier2], null).geometry;
+  // Copa frondosa (oitizeiro): massas irregulares em vez de cones
+  const crownGeo = mergeToMesh(
+    [
+      new THREE.SphereGeometry(1.95, 7, 5).translate(0, 3.9, 0),
+      new THREE.SphereGeometry(1.4, 6, 4).translate(1.0, 3.4, 0.55),
+      new THREE.SphereGeometry(1.25, 6, 4).translate(-0.95, 3.6, -0.6),
+      new THREE.SphereGeometry(1.1, 6, 4).translate(0.15, 4.9, -0.15),
+      new THREE.SphereGeometry(0.95, 6, 4).translate(-0.4, 3.2, 0.95),
+    ],
+    null,
+  ).geometry;
 
   const buildingRects = layout.buildingRects ?? [];
   const roadBoxes = layout.roadRects.map(roadBox);
@@ -133,6 +138,8 @@ function createTrees(layout, random) {
     if (roadBoxes.some((r) => pointInRect(x, z, r, 1.6))) return false;
     if (pointInRect(x, z, parkRect, 1.5)) return false;
     if (pointInRect(x, z, airportRect, 2.5)) return false;
+    if ((layout.landmarkExclusions ?? []).some((r) => pointInRect(x, z, r, 1)))
+      return false;
 
     dummy.position.set(x, y, z);
     dummy.rotation.set(0, random() * Math.PI * 2, 0);
@@ -175,6 +182,37 @@ function createTrees(layout, random) {
     tryAddTree(tx, 0, tz, 0.95 + random() * 0.55);
   }
 
+  // 3. Arborização de calçada: fileiras cerradas formando túneis verdes.
+  const streetPalms = [];
+  for (const block of layout.blocks) {
+    const inset = 2.1;
+    const edges = [
+      { x0: block.minX + 10, x1: block.maxX - 10, fixed: block.maxZ - inset, axis: 'x' },
+      { x0: block.minX + 10, x1: block.maxX - 10, fixed: block.minZ + inset, axis: 'x' },
+      { z0: block.minZ + 10, z1: block.maxZ - 10, fixed: block.maxX - inset, axis: 'z' },
+      { z0: block.minZ + 10, z1: block.maxZ - 10, fixed: block.minX + inset, axis: 'z' },
+    ];
+
+    for (const edge of edges) {
+      const from = edge.axis === 'x' ? edge.x0 : edge.z0;
+      const to = edge.axis === 'x' ? edge.x1 : edge.z1;
+      const stepCount = Math.floor((to - from) / 8.5);
+      for (let i = 0; i <= stepCount; i += 1) {
+        const t = from + i * 8.5;
+        const x = edge.axis === 'x' ? t : edge.fixed;
+        const z = edge.axis === 'x' ? edge.fixed : t;
+        // Palmeira imperial em uma a cada quatro vagas, nas avenidas largas.
+        const isPalm = (i + block.id) % 4 === 0;
+        if (isPalm) {
+          if ((layout.landmarkExclusions ?? []).some((r) => pointInRect(x, z, r, 1))) continue;
+          streetPalms.push({ x, z });
+        } else {
+          tryAddTree(x, layout.curbHeight, z, 0.82 + random() * 0.3);
+        }
+      }
+    }
+  }
+
   const trunkMat = new THREE.MeshStandardMaterial({
     color: '#5a4d45',
     roughness: 0.9,
@@ -194,6 +232,50 @@ function createTrees(layout, random) {
   const group = new THREE.Group();
   group.name = 'stylized-trees';
   group.add(trunks, crowns);
+
+  // Palmeiras imperiais: tronco alto e anelado com coroa de folhas.
+  if (streetPalms.length > 0) {
+    const palmTrunkGeo = new THREE.CylinderGeometry(0.24, 0.46, 8.6, 7);
+    palmTrunkGeo.translate(0, 4.3, 0);
+    const fronds = [];
+    for (let i = 0; i < 8; i += 1) {
+      const angle = (i / 8) * Math.PI * 2;
+      const frond = new THREE.ConeGeometry(0.55, 4.2, 4);
+      frond.rotateZ(Math.PI / 2.2);
+      frond.rotateY(angle);
+      frond.translate(Math.cos(angle) * 1.7, 8.9 + Math.sin(i) * 0.15, Math.sin(angle) * 1.7);
+      fronds.push(frond);
+    }
+    fronds.push(new THREE.SphereGeometry(0.6, 7, 5).translate(0, 8.8, 0));
+
+    const palmCrownGeo = mergeToMesh(fronds, null).geometry;
+    const palmTrunks = new THREE.InstancedMesh(palmTrunkGeo, trunkMat, streetPalms.length);
+    const palmCrowns = new THREE.InstancedMesh(palmCrownGeo, crownMat, streetPalms.length);
+    palmTrunks.name = 'palm-trunks';
+    palmCrowns.name = 'palm-crowns';
+
+    const palmDummy = new THREE.Object3D();
+    const palmColor = new THREE.Color();
+    for (let i = 0; i < streetPalms.length; i += 1) {
+      const spot = streetPalms[i];
+      const scale = 0.9 + ((i * 29) % 17) * 0.011;
+      palmDummy.position.set(spot.x, layout.curbHeight, spot.z);
+      palmDummy.rotation.set(0, (i * 1.37) % 6.28, 0);
+      palmDummy.scale.set(scale, scale, scale);
+      palmDummy.updateMatrix();
+      palmTrunks.setMatrixAt(i, palmDummy.matrix);
+      palmCrowns.setMatrixAt(i, palmDummy.matrix);
+      palmColor.set(i % 3 === 0 ? '#2f8f57' : i % 3 === 1 ? '#3aa567' : '#287a4a');
+      palmCrowns.setColorAt(i, palmColor);
+    }
+    palmTrunks.instanceMatrix.needsUpdate = true;
+    palmCrowns.instanceMatrix.needsUpdate = true;
+    if (palmCrowns.instanceColor) palmCrowns.instanceColor.needsUpdate = true;
+    palmTrunks.castShadow = true;
+    palmCrowns.castShadow = true;
+    group.add(palmTrunks, palmCrowns);
+  }
+
   return group;
 }
 
