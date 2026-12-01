@@ -370,8 +370,37 @@ export function createCrowd(layout, lighting, traffic) {
 
   // Preenche a população restante distribuída por todos os setores.
   const fillBlocks = commerce.concat(skyscrapers, plazas, residential);
+  const plazaCores = layout.plazaCores ?? [];
+  let fillIndex = 0;
   while (people.length < TOTAL_PEOPLE && fillBlocks.length > 0) {
-    const block = fillBlocks[people.length % fillBlocks.length];
+    const block = fillBlocks[fillIndex % fillBlocks.length];
+    fillIndex += 1;
+
+    // Um terço da população restante ocupa as praças de miolo de quadra.
+    if (plazaCores.length > 0 && fillIndex % 3 === 0) {
+      const core = plazaCores[fillIndex % plazaCores.length];
+      const rect = core.rect;
+      const x = rect.minX + 2 + random() * (rect.maxX - rect.minX - 4);
+      const z = rect.minZ + 2 + random() * (rect.maxZ - rect.minZ - 4);
+      pushPerson({
+        kind: 'wander',
+        reg: block.zone === 'residential' ? 'residential' : 'urban',
+        mode: random() < 0.35 ? 'idle' : 'walk',
+        x,
+        z,
+        homeX: x,
+        homeZ: z,
+        targetX: x,
+        targetZ: z,
+        wander: 2 + random() * 3.5,
+        y: layout.curbHeight + 0.03,
+        rot: random() * Math.PI * 2,
+        isChild: random() < 0.16,
+        color: pick(random, WARDROBE.urban),
+      });
+      continue;
+    }
+
     pushPerson({
       kind: 'loop',
       reg: block.zone === 'residential' ? 'residential' : 'urban',

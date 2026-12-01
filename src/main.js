@@ -16,6 +16,9 @@ import { createAmusementPark } from './world/amusementPark.js';
 import { createAirport } from './world/airport.js';
 import { createUrbanLife } from './world/life.js';
 import { createLandmarks } from './world/landmarks.js';
+import { createBlockPlazas } from './world/plazas.js';
+import { createStreetCafes } from './world/cafes.js';
+import { createViaduct } from './world/viaduct.js';
 import { createCrowd } from './world/crowd.js';
 import { createTrafficNetwork } from './world/traffic.js';
 import { createControlsUI } from './ui/controls.js';
@@ -43,8 +46,14 @@ scene.add(coast.group);
 scene.add(createRoadNetwork(layout, textures, lighting));
 scene.add(createBlocks(layout, textures));
 scene.add(createBuildings(layout, textures, lighting));
+const plazas = createBlockPlazas(layout, lighting);
+scene.add(plazas.group);
 const landmarks = createLandmarks(layout, textures, lighting);
 scene.add(landmarks.group);
+const cafes = createStreetCafes(layout, lighting);
+scene.add(cafes.group);
+const viaduct = createViaduct(layout, lighting);
+scene.add(viaduct.group);
 scene.add(createWalkways(layout, lighting));
 scene.add(amusement.group);
 scene.add(airport.group);
@@ -76,6 +85,7 @@ renderer.setAnimationLoop(() => {
   coast.update(delta);
   orla.update(delta);
   landmarks.update(delta);
+  viaduct.update(delta);
   amusement.update(delta);
   airport.update(delta);
   traffic.update(delta);
@@ -101,4 +111,7 @@ window.__cidade = {
   orla,
   amusement,
   landmarks,
+  plazas,
+  cafes,
+  viaduct,
 };

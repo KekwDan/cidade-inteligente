@@ -100,24 +100,35 @@ function buildPortoDigital(lot, base, group, materials, lighting) {
   if (lighting) lighting.registerEmissive(panel.material, 'neon');
   group.add(panel);
 
-  // 6. Guarda-corpo laranja e branco estilo cais do porto
-  const railY = base + 0.95;
-  const rect = { minX: cx - 24, maxX: cx + 24, minZ: cz - 17, maxZ: cz + 17 };
-  for (let x = rect.minX; x <= rect.maxX; x += 3) {
-    const isOrange = Math.round((x - rect.minX) / 3) % 2 === 0;
-    for (const z of [rect.minZ, rect.maxZ]) {
-      add(isOrange ? orange : white, boxAt(0.22, 1.9, 0.22, x, base + 0.95, z), isOrange ? '#e8792f' : '#f4f1e8');
-    }
+  // 6. Praça de convivência + anexos de escala compatível (polo integrado)
+  add(concrete, boxAt(46, 0.16, 12, cx, base + 0.08, cz + 17), '#ded4bd');
+  add(concrete, boxAt(30, 0.2, 5, cx, base + 0.12, cz + 22), '#e9e0cb');
+
+  // Anexo oeste (incubadora) e anexo leste (auditório/escritórios)
+  add(concrete, boxAt(12, 16, 26, lot.minX + 8, base + 8, cz + 3), '#e2dbcb');
+  add(glass, boxAt(12.4, 7.5, 18, lot.minX + 8, base + 10.5, cz + 3), '#6f95a6');
+  add(glass, boxAt(9, 13, 5, lot.maxX - 6, base + 6.5, cz - 4), '#7aa0af');
+  add(white, boxAt(9.6, 0.7, 5.6, lot.maxX - 6, base + 13.4, cz - 4), '#f1ece0');
+
+  // Pérgula sombreada, bancos e ciclovia de acesso
+  for (const sx of [-1, 1]) {
+    add(white, boxAt(0.3, 3.2, 0.3, cx + sx * 6, base + 1.6, cz + 19), '#f4f1e8');
   }
-  for (let z = rect.minZ; z <= rect.maxZ; z += 3) {
-    for (const x of [rect.minX, rect.maxX]) {
-      add(white, boxAt(0.22, 1.9, 0.22, x, base + 0.95, z), '#ffffff');
-    }
+  add(white, boxAt(13.4, 0.22, 4.4, cx, base + 3.3, cz + 19), '#f7f3e8');
+  for (let i = 0; i < 4; i += 1) {
+    add(white, boxAt(2.4, 0.12, 0.6, cx - 7.5 + i * 5, base + 0.55, cz + 15.2), '#e6dcc4');
+    add(white, boxAt(2.4, 0.5, 0.12, cx - 7.5 + i * 5, base + 0.3, cz + 14.9), '#c9bfa6');
   }
-  add(orange, boxAt(rect.maxX - rect.minX, 0.16, 0.22, cx, railY + 0.75, rect.maxZ), '#e8792f');
-  add(orange, boxAt(rect.maxX - rect.minX, 0.16, 0.22, cx, railY + 0.75, rect.minZ), '#e8792f');
-  add(orange, boxAt(0.22, 0.16, rect.maxZ - rect.minZ, rect.minX, railY + 0.75, cz), '#e8792f');
-  add(orange, boxAt(0.22, 0.16, rect.maxZ - rect.minZ, rect.maxX, railY + 0.75, cz), '#e8792f');
+  add(orange, boxAt(46, 0.08, 2.2, cx, base + 0.12, cz + 24), '#a8402f');
+
+  // 7. Guarda-corpo laranja e branco apenas na frente do cais, com abertura central
+  for (const segment of [{ from: cx - 23, to: cx - 4 }, { from: cx + 4, to: cx + 23 }]) {
+    for (let x = segment.from; x <= segment.to; x += 3) {
+      const isOrange = Math.round((x - segment.from) / 3) % 2 === 0;
+      add(isOrange ? orange : white, boxAt(0.2, 1.1, 0.2, x, base + 0.55, lot.maxZ - 1.2), isOrange ? '#e8792f' : '#f4f1e8');
+    }
+    add(orange, boxAt(segment.to - segment.from, 0.14, 0.18, (segment.from + segment.to) / 2, base + 1.15, lot.maxZ - 1.2), '#e8792f');
+  }
 
   group.add(
     mergeToMesh(concrete, materials.concrete, 'porto-digital-concrete'),

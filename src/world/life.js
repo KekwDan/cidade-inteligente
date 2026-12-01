@@ -73,9 +73,10 @@ function createStreetLamps(layout, lighting) {
     roughness: 0.4,
     metalness: 0.72,
   });
+  // Poste com luz âmbar quente (iluminação urbana em camadas).
   const headMat = new THREE.MeshStandardMaterial({
-    color: '#e8fbff',
-    emissive: '#8cf0ff',
+    color: '#ffeccd',
+    emissive: '#ffb469',
     emissiveIntensity: 1.1,
     roughness: 0.25,
   });
@@ -196,13 +197,15 @@ function createTrees(layout, random) {
     for (const edge of edges) {
       const from = edge.axis === 'x' ? edge.x0 : edge.z0;
       const to = edge.axis === 'x' ? edge.x1 : edge.z1;
-      const stepCount = Math.floor((to - from) / 8.5);
+      // 1 árvore a cada 15 m de testada (faixa pedida: 12–18 m).
+      const spacing = 15;
+      const stepCount = Math.floor((to - from) / spacing);
       for (let i = 0; i <= stepCount; i += 1) {
-        const t = from + i * 8.5;
+        const t = from + i * spacing;
         const x = edge.axis === 'x' ? t : edge.fixed;
         const z = edge.axis === 'x' ? edge.fixed : t;
         // Palmeira imperial em uma a cada quatro vagas, nas avenidas largas.
-        const isPalm = (i + block.id) % 4 === 0;
+        const isPalm = (i + block.id) % 6 === 0;
         if (isPalm) {
           if ((layout.landmarkExclusions ?? []).some((r) => pointInRect(x, z, r, 1))) continue;
           streetPalms.push({ x, z });
