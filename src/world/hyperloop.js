@@ -213,6 +213,158 @@ function buildSupports() {
   };
 }
 
+// Três estações na reta do circuito. O trem reduz, para, espera o embarque e
+// segue. Torre de acesso e apoios ficam sempre na calçada.
+const STATIONS = [
+  { t: 0.086, towerX: 10.2, name: 'CENTRO' },
+  { t: 0.28, towerX: 6.6, name: 'PORTO DIGITAL' },
+  { t: 0.57, towerX: 6.6, name: 'NORTE' },
+];
+
+const PLATFORM_X = 4.9;
+const PLATFORM_Y = 13.9;
+const PLATFORM_LENGTH = 24;
+
+function buildStations(curve, length) {
+  const group = new THREE.Group();
+  group.name = 'hyperloop-stations';
+  const stations = [];
+  const metalParts = [];
+  const glassParts = [];
+  const glowParts = [];
+  const accentParts = [];
+  const railParts = [];
+
+  for (const def of STATIONS) {
+    const s = def.t * length;
+    const point = curve.getPointAt(s / length);
+    const tangent = curve.getTangentAt(s / length);
+    const yaw = Math.atan2(tangent.x, tangent.z);
+    const lateral = { x: tangent.z, z: -tangent.x };
+    const half = PLATFORM_LENGTH / 2;
+
+    // Placa de piso da plataforma (ao lado do tubo) e passarela até a torre.
+    metalParts.push(
+      paintGeometry(
+        boxAt(2.9, 0.34, PLATFORM_LENGTH, PLATFORM_X, PLATFORM_Y, 0).rotateY(0),
+        '#b9c4cf',
+      ),
+    );
+    metalParts.push(
+      paintGeometry(
+        boxAt(2.4, 0.3, 4.4, (PLATFORM_X + def.towerX) / 2, PLATFORM_Y, 0),
+        '#aab6c2',
+      ),
+    );
+
+    // Torre de acesso (elevador) apoiada na calçada.
+    metalParts.push(
+      paintGeometry(boxAt(1.3, PLATFORM_Y, 3.0, def.towerX, PLATFORM_Y / 2, 0), '#98a6b4'),
+    );
+    glassParts.push(
+      paintGeometry(boxAt(3.2, PLATFORM_Y - 0.4, 4.4, def.towerX, PLATFORM_Y / 2, 0), '#cfeaf2'),
+    );
+    metalParts.push(
+      paintGeometry(boxAt(3.4, 0.4, 4.6, def.towerX, PLATFORM_Y + 0.2, 0), '#8f9dab'),
+    );
+    // Hall de entrada no térreo.
+    metalParts.push(
+      paintGeometry(boxAt(3.8, 0.25, 5.2, def.towerX, 3.6, 0), '#8f9dab'),
+    );
+    glowParts.push(
+      paintGeometry(boxAt(0.14, 0.12, 4.4, def.towerX - 1.62, 3.5, 0), '#e8fbff'),
+    );
+
+    // Cobertura de vidro e nervuras.
+    glassParts.push(
+      paintGeometry(boxAt(5.2, 0.14, PLATFORM_LENGTH + 2, 6.2, PLATFORM_Y + 4.8, 0), '#d8f2f8'),
+    );
+    for (let z = -half; z <= half; z += 4) {
+      metalParts.push(
+        paintGeometry(boxAt(5.4, 0.12, 0.22, 6.2, PLATFORM_Y + 4.7, z), '#7e8b98'),
+      );
+    }
+    for (const z of [-half + 1, half - 1]) {
+      metalParts.push(
+        paintGeometry(new THREE.CylinderGeometry(0.09, 0.11, 4.8, 6).translate(8.6, PLATFORM_Y + 2.4, z), '#8b98a5'),
+      );
+    }
+
+    // Guarda-corpo do fundo da plataforma.
+    for (let z = -half; z <= half; z += 3) {
+      railParts.push(
+        paintGeometry(boxAt(0.07, 1.1, 0.07, 6.32, PLATFORM_Y + 0.72, z), '#4a5765'),
+      );
+    }
+    railParts.push(
+      paintGeometry(boxAt(0.06, 0.07, PLATFORM_LENGTH, 6.32, PLATFORM_Y + 1.26, 0), '#4a5765'),
+    );
+
+    // Faixa luminosa na borda e portais de embarque ligando plataforma e tubo.
+    glowParts.push(
+      paintGeometry(boxAt(0.1, 0.05, PLATFORM_LENGTH, 3.52, PLATFORM_Y + 0.19, 0), '#e8fbff'),
+    );
+    for (const z of [-7, 0, 7]) {
+      accentParts.push(
+        paintGeometry(boxAt(1.9, 2.3, 0.16, 3.9, PLATFORM_Y + 1.2, z - 1.5), '#1f6f7d'),
+      );
+      accentParts.push(
+        paintGeometry(boxAt(1.9, 2.3, 0.16, 3.9, PLATFORM_Y + 1.2, z + 1.5), '#1f6f7d'),
+      );
+      glowParts.push(
+        paintGeometry(boxAt(1.7, 0.08, 0.12, 3.9, PLATFORM_Y + 2.3, z - 1.5), '#eaf7fa'),
+      );
+    }
+
+    // Placa da estação sobre a plataforma.
+    accentParts.push(
+      paintGeometry(boxAt(0.14, 0.9, 3.6, 5.6, PLATFORM_Y + 2.9, 0), '#1f6f7d'),
+    );
+    glowParts.push(
+      paintGeometry(boxAt(0.16, 0.1, 2.6, 5.6, PLATFORM_Y + 3.2, 0), '#eaf7fa'),
+    );
+
+    const stationGroup = new THREE.Group();
+    stationGroup.position.set(point.x, 0, point.z);
+    stationGroup.rotation.y = yaw;
+    stationGroup.add(
+      mergeToMesh(metalParts.splice(0), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.5 }), `hyperloop-station-metal-${def.name}`),
+      mergeToMesh(railParts.splice(0), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.65 }), `hyperloop-station-rail-${def.name}`),
+      mergeToMesh(accentParts.splice(0), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.3 }), `hyperloop-station-accent-${def.name}`),
+      mergeToMesh(glassParts.splice(0), new THREE.MeshPhysicalMaterial({ color: '#d7f4fb', transparent: true, opacity: 0.22, roughness: 0.06, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false, clearcoat: 0.5 }), `hyperloop-station-glass-${def.name}`),
+      mergeToMesh(glowParts.splice(0), stationGlowMaterial(), `hyperloop-station-glow-${def.name}`),
+    );
+    group.add(stationGroup);
+
+    stations.push({
+      name: def.name,
+      s,
+      t: s / length,
+      x: point.x + lateral.x * PLATFORM_X,
+      z: point.z + lateral.z * PLATFORM_X,
+      y: PLATFORM_Y + 0.17,
+      yaw,
+      towerX: def.towerX,
+      ground: { x: point.x + lateral.x * def.towerX, z: point.z + lateral.z * def.towerX },
+    });
+  }
+
+  return { group, stations };
+}
+
+let stationGlowCache = null;
+function stationGlowMaterial() {
+  if (!stationGlowCache) {
+    stationGlowCache = new THREE.MeshStandardMaterial({
+      color: '#eafcff',
+      emissive: PALETTE.cyan,
+      emissiveIntensity: 1.2,
+      roughness: 0.3,
+    });
+  }
+  return stationGlowCache;
+}
+
 function buildTrain() {
   const shell = mergeToMesh(
     [
@@ -248,6 +400,9 @@ export function createHyperloop(layout, lighting) {
   group.add(tubeGroup);
   const supports = buildSupports();
   group.add(...supports.group);
+  const stationBuild = buildStations(curve, length);
+  group.add(stationBuild.group);
+  if (lighting) lighting.registerEmissive(stationGlowMaterial(), 'lamp');
 
   const { shell, glow } = buildTrain();
   const shellMat = new THREE.MeshStandardMaterial({
@@ -284,10 +439,35 @@ export function createHyperloop(layout, lighting) {
   const tangent = new THREE.Vector3();
   const ahead = new THREE.Vector3();
   const zAxis = new THREE.Vector3(0, 0, 1);
-  let progress = 0;
+
+  // Paradas: aproxima freando, para na plataforma, espera o embarque e segue.
+  const stops = stationBuild.stations.map((station) => station.s);
+  let distance = 0;
+  let nextStop = 0;
+  let dwell = 0;
+  let speed = TRAIN_SPEED;
 
   function update(delta) {
-    progress = (progress + (TRAIN_SPEED * delta) / length) % 1;
+    let toStop = stops[nextStop] - distance;
+    if (toStop < 0) toStop += length;
+
+    if (dwell > 0) {
+      speed = 0;
+      dwell -= delta;
+      if (dwell <= 0) nextStop = (nextStop + 1) % stops.length;
+    } else {
+      const braking = Math.sqrt(Math.max(0, 2 * 1.3 * Math.max(0, toStop - 0.5)));
+      const target = Math.min(TRAIN_SPEED, braking + 0.2);
+      speed += THREE.MathUtils.clamp(target - speed, -7 * delta, 4 * delta);
+      speed = Math.max(0, speed);
+      if (distance + speed * delta >= stops[nextStop] && toStop < 1.6) {
+        speed = 0;
+        dwell = 5.5;
+      }
+    }
+
+    distance = (distance + speed * delta) % length;
+    const progress = distance / length;
 
     for (let i = 0; i < cars.length; i += 1) {
       const t = (progress - i * spacingT + 1) % 1;
@@ -309,6 +489,7 @@ export function createHyperloop(layout, lighting) {
     curve,
     length,
     supportSpots: supports.spots,
+    stations: stationBuild.stations,
   };
 
   return {
@@ -318,6 +499,7 @@ export function createHyperloop(layout, lighting) {
       length: Math.round(length),
       cars: cars.length,
       supports: supports.spots.length,
+      stations: stationBuild.stations.length,
       loop: { minX: -LEG, maxX: LEG, minZ: -LEG, maxZ: LEG },
       glowMat,
     },

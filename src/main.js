@@ -68,6 +68,11 @@ scene.add(orla.group);
 const beachAccess = createBeachAccess(layout, lighting, orla.promenadeYAt);
 scene.add(beachAccess);
 
+// Trem-bala em tubo: criado antes da multidão para as estações receberem
+// passageiros à espera do embarque.
+const hyperloop = createHyperloop(layout, lighting);
+scene.add(hyperloop.group);
+
 const traffic = createTrafficNetwork(layout, lighting);
 const crowd = createCrowd(layout, lighting, traffic);
 const life = createUrbanLife(layout, lighting);
@@ -75,13 +80,11 @@ scene.add(traffic.group);
 scene.add(crowd.group);
 scene.add(life.group);
 
-// Camada futurista: tráfego aéreo, hologramas e trem-bala em tubo translúcido.
+// Camada futurista: tráfego aéreo e hologramas.
 const skyTraffic = createSkyTraffic(layout, lighting);
 scene.add(skyTraffic.group);
 const holograms = createHolograms(layout, lighting);
 scene.add(holograms.group);
-const hyperloop = createHyperloop(layout, lighting);
-scene.add(hyperloop.group);
 
 lighting.syncNow();
 

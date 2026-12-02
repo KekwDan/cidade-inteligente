@@ -202,6 +202,44 @@ export function createCrowd(layout, lighting, traffic) {
     });
   }
 
+  // --- 1c. Estações do trem-bala: passageiros esperando o embarque --------
+  for (const station of layout.hyperloop?.stations ?? []) {
+    const tx = Math.sin(station.yaw);
+    const tz = Math.cos(station.yaw);
+    const lx = Math.cos(station.yaw);
+    const lz = -Math.sin(station.yaw);
+
+    for (let i = 0; i < 9; i += 1) {
+      const along = (random() - 0.5) * 9.4;
+      const across = (random() - 0.5) * 1.1;
+      pushPerson({
+        kind: 'static',
+        reg: 'urban',
+        mode: 'idle',
+        x: station.x + tx * along + lx * across,
+        z: station.z + tz * along + lz * across,
+        y: station.y,
+        rot: Math.atan2(-lx, -lz) + (random() - 0.5) * 0.6,
+        isChild: random() < 0.12,
+        color: pick(random, WARDROBE.urban),
+      });
+    }
+
+    // Gente chegando pelo hall térreo da torre de acesso.
+    for (let i = 0; i < 3; i += 1) {
+      pushPerson({
+        kind: 'static',
+        reg: 'urban',
+        mode: 'idle',
+        x: station.ground.x + (random() - 0.5) * 3.2,
+        z: station.ground.z + (random() - 0.5) * 3.2,
+        y: 0.19,
+        rot: random() * Math.PI * 2,
+        color: pick(random, WARDROBE.urban),
+      });
+    }
+  }
+
   // --- 2. Parque de diversões: filas, mesas e caminhada ------------------
   if (park) {
     const roamers = 120;
