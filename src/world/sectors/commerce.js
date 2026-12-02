@@ -73,12 +73,15 @@ export function buildCommerceBlock(block, base, random, buckets, buildingRects) 
   const { w: lw, d: ld } = rectSize(lot);
   if (lw < 8 || ld < 8) return;
 
-  const maxDepth = Math.min(lw, ld) * 0.38;
-  const depth = Math.min(12.5, maxDepth);
+  // Loja de 9,5 m de profundidade: sobra miolo livre para o pátio interno e
+  // o corredor de serviço, sem transformar a quadra rasa num vazio cego.
+  const maxDepth = Math.min(lw, ld) * 0.33;
+  const depth = Math.min(9.5, maxDepth);
   const gap = 1.6;
   const minWidth = 8.5;
   const maxWidth = 15;
   const placed = [];
+  let tallest = null;
 
   for (const side of SIDES) {
     const horizontalSide = side === 'south' || side === 'north';
@@ -105,6 +108,7 @@ export function buildCommerceBlock(block, base, random, buckets, buildingRects) 
       buckets.commercialWalls.push(vol);
       placed.push(rect);
       buildingRects.push(rect);
+      if (!tallest || height > tallest.height) tallest = { rect, height };
 
       const { w, d, cx, cz } = rectSize(rect);
 
@@ -123,10 +127,12 @@ export function buildCommerceBlock(block, base, random, buckets, buildingRects) 
     }
   }
 
-  // Cúpula de canto em quadras comerciais largas (marca urbana de Recife).
-  if (lw > 40 && ld > 40 && random() < 0.7) {
-    const { cx, cz } = rectSize(lot);
-    addCupola(cx, cz, base + 12, 3.2, buckets, '#c9613c');
+  // Cúpula em quadras comerciais largas (marca urbana de Recife). Nasce
+  // assentada no telhado do casario mais alto da quadra — nunca solta no ar.
+  if (lw > 40 && ld > 40 && random() < 0.7 && tallest) {
+    const { w, d, cx, cz } = rectSize(tallest.rect);
+    const radius = Math.min(2.5, Math.min(w, d) * 0.26);
+    addCupola(cx, cz, base + tallest.height + 1.85, radius, buckets, '#c9613c');
   }
 }
 

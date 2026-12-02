@@ -52,7 +52,7 @@ export function createStreetCafes(layout, lighting) {
   const base = layout.curbHeight + 0.02;
   const dummy = new THREE.Object3D();
 
-  const zones = new Set(['commerce', 'historic', 'skyscrapers', 'plaza']);
+  const zones = new Set(['commerce', 'historic', 'skyscrapers', 'plaza', 'waterfront', 'portodigital', 'marcozero']);
 
   for (const block of layout.blocks) {
     if (!zones.has(block.zone)) continue;

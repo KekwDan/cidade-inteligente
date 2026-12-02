@@ -119,27 +119,33 @@ export function createBlockPlazas(layout, lighting) {
       block.zone === 'plaza' ||
       block.zone === 'marcozero' ||
       block.zone === 'portodigital' ||
-      block.zone === 'historic'
+      block.zone === 'historic' ||
+      block.zone === 'waterfront'
     ) {
       continue;
     }
 
-    const inset = block.zone === 'skyscrapers' ? 22 : 17;
+    // Recuo por profundidade de fachada: o comércio constrói 12,5 m de loja,
+    // então o miolo livre começa a 14 m; o residencial, a 17 m.
+    const inset = block.zone === 'skyscrapers' ? 22 : block.zone === 'commerce' ? 11 : 17;
     const core = coreRect(block, inset);
     const w = core.maxX - core.minX;
     const d = core.maxZ - core.minZ;
-    if (w < 15 || d < 15) continue;
+    if (w < 12 || d < 12) continue;
     if (!rectFree(core, buildings)) continue;
 
     const cx = (core.minX + core.maxX) / 2;
     const cz = (core.minZ + core.maxZ) / 2;
     const area = w * d;
+    // Programa por função da quadra: o centro tecnológico ganha jardim de
+    // convivência, o comércio ganha terraço de café e o residencial alterna
+    // quadra de esporte e jardim de bairro. Nenhum miolo fica vazio.
     const program = block.zone === 'skyscrapers'
       ? 'garden'
-      : block.id % 3 === 0
-        ? 'court'
-        : block.id % 3 === 1
-          ? 'cafe'
+      : block.zone === 'commerce'
+        ? 'cafe'
+        : block.id % 2 === 0
+          ? 'court'
           : 'garden';
 
     // 1. Piso permeável / caminho central em cruz

@@ -117,12 +117,30 @@ function createTrees(layout, random) {
     minZ: anchor.z - 22,
     maxZ: anchor.z + 90,
   };
-  const airportRect = {
-    minX: 132,
-    maxX: 238,
-    minZ: -134,
-    maxZ: 134,
+  const airportRect = layout.airportReserve ?? {
+    minX: 278,
+    maxX: 386,
+    minZ: -132,
+    maxZ: 132,
   };
+
+  // Faixas de pedestres e bocas de esquina ficam livres de árvores: o canteiro
+  // não pode tapar a travessia nem a visada do semáforo.
+  const crossingBoxes = (layout.crossings ?? []).map((crossing) =>
+    crossing.axis === 'z'
+      ? {
+          minX: crossing.offset - crossing.width / 2 - 1.4,
+          maxX: crossing.offset + crossing.width / 2 + 1.4,
+          minZ: crossing.at - 2.6,
+          maxZ: crossing.at + 2.6,
+        }
+      : {
+          minX: crossing.at - 2.6,
+          maxX: crossing.at + 2.6,
+          minZ: crossing.offset - crossing.width / 2 - 1.4,
+          maxZ: crossing.offset + crossing.width / 2 + 1.4,
+        },
+  );
   const cityRect = {
     minX: layout.minX,
     maxX: layout.maxX,
@@ -141,6 +159,7 @@ function createTrees(layout, random) {
     if (pointInRect(x, z, airportRect, 2.5)) return false;
     if ((layout.landmarkExclusions ?? []).some((r) => pointInRect(x, z, r, 1)))
       return false;
+    if (crossingBoxes.some((r) => pointInRect(x, z, r, 0.6))) return false;
 
     dummy.position.set(x, y, z);
     dummy.rotation.set(0, random() * Math.PI * 2, 0);
@@ -153,11 +172,18 @@ function createTrees(layout, random) {
 
   // 1. Vegetação pontual dentro dos quarteirões (praças e quintais residenciais)
   for (const block of layout.blocks) {
-    if (block.zone !== 'residential' && block.zone !== 'plaza') continue;
+    if (block.zone !== 'residential' && block.zone !== 'plaza' && block.zone !== 'waterfront') {
+      continue;
+    }
     const lot = block.lot;
     const lw = lot.maxX - lot.minX;
     const ld = lot.maxZ - lot.minZ;
-    const targetCount = block.zone === 'plaza' ? 8 : 5;
+    // Quintais e praças: 1 árvore a cada ~45 m² de área livre, com clareira.
+    const targetCount = block.zone === 'plaza'
+      ? Math.max(3, Math.min(9, Math.round((lw * ld) / 55)))
+      : block.zone === 'waterfront'
+        ? 6
+        : 5;
     let added = 0;
 
     for (let attempt = 0; attempt < 24 && added < targetCount; attempt += 1) {
@@ -206,13 +232,26 @@ function createTrees(layout, random) {
         const z = edge.axis === 'x' ? edge.fixed : t;
         // Palmeira imperial em uma a cada quatro vagas, nas avenidas largas.
         const isPalm = (i + block.id) % 6 === 0;
+        if (crossingBoxes.some((r) => pointInRect(x, z, r, 0.4))) continue;
         if (isPalm) {
           if ((layout.landmarkExclusions ?? []).some((r) => pointInRect(x, z, r, 1))) continue;
+          if (buildingRects.some((r) => pointInRect(x, z, r, 1.2))) continue;
           streetPalms.push({ x, z });
         } else {
           tryAddTree(x, layout.curbHeight, z, 0.82 + random() * 0.3);
         }
       }
+    }
+  }
+
+  // 4. Orla: coqueiros a cada 18 m ao longo do calçadão, sem barrar a vista.
+  if (layout.waterfront) {
+    const { minX, maxX, maxZ } = layout.waterfront;
+    const lineZ = maxZ - 7.5;
+    for (let x = minX + 12; x <= maxX - 12; x += 18) {
+      if (crossingBoxes.some((r) => pointInRect(x, lineZ, r, 0.4))) continue;
+      if (buildingRects.some((r) => pointInRect(x, lineZ, r, 1.6))) continue;
+      streetPalms.push({ x, z: lineZ });
     }
   }
 

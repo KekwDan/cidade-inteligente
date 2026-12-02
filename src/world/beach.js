@@ -109,6 +109,30 @@ export function sandHeightAt(theta, offset) {
   return THREE.MathUtils.lerp(WATER_Y - 0.85, row.y, taper);
 }
 
+// Altura exata da malha de areia num deslocamento radial: interpola entre as
+// linhas do perfil como o próprio mesh faz, sem degraus de amostragem. Usada
+// por acessos e trilhas que precisam pousar exatamente sobre a areia.
+export function beachSurfaceY(theta, offset) {
+  const u = beachUFromTheta(theta);
+  const taper = Math.sin(u * Math.PI);
+  const widthScale = beachWidthScale(u);
+  const profileR = (offset - (1 - widthScale) * 2.5) / Math.max(0.08, widthScale);
+  const rows = BEACH_PROFILE;
+  let rowPosition = rows.length - 1;
+
+  for (let i = 1; i < rows.length; i += 1) {
+    if (rows[i].r >= profileR) {
+      const span = rows[i].r - rows[i - 1].r;
+      const t = THREE.MathUtils.clamp((profileR - rows[i - 1].r) / Math.max(1e-6, span), 0, 1);
+      rowPosition = i - 1 + t;
+      break;
+    }
+  }
+
+  const row = profileRowAt(rowPosition);
+  return THREE.MathUtils.lerp(WATER_Y - 0.85, row.y, taper);
+}
+
 // Posição cartesiana a partir de um deslocamento radial (metros) na praia.
 export function sandPointAt(theta, offset) {
   const radius = beachEdgeRadius(theta) + radialOffsetFor(beachUFromTheta(theta), offset);

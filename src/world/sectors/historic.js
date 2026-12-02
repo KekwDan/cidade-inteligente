@@ -1,4 +1,6 @@
+import * as THREE from 'three';
 import { PALETTE } from '../../config.js';
+import { paintGeometry } from '../../lib/geometry.js';
 import { addTrimBox, createVolume, overlaps, rectSize, sideRect } from './common.js';
 
 // Casarios históricos no espírito do Recife Antigo (Rua do Bom Jesus):
@@ -141,8 +143,87 @@ export function buildHistoricRow(
   }
 }
 
-// Quarteirão histórico completo: casarios no perímetro e um largo central
+// Largo central do quarteirão histórico: piso de pedra, chafariz, canteiros e
+// árvores. Sem isso o miolo do quarteirão ficava um buraco vazio atrás dos
+// casarios de perímetro.
+function addHistoricLargo(lot, base, random, buckets, buildingRects) {
+  const { w, d, cx, cz } = rectSize(lot);
+  const rowDepth = Math.min(13.5, Math.min(w, d) * 0.42);
+  const innerW = w - rowDepth * 2 - 1.6;
+  const innerD = d - rowDepth * 2 - 1.6;
+  if (innerW < 10 || innerD < 10) return;
+
+  // Piso do largo e caminhos em cruz ligando as quatro ruas.
+  addTrimBox(buckets.trim, innerW, 0.1, innerD, cx, base + 0.05, cz, '#ddcfb4');
+  addTrimBox(buckets.trim, 3.2, 0.12, innerD, cx, base + 0.11, cz, '#e9dfc8');
+  addTrimBox(buckets.trim, innerW, 0.12, 3.2, cx, base + 0.11, cz, '#e9dfc8');
+
+  // Canteiros gramados nos cantos, deixando a clareira central livre.
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      addTrimBox(
+        buckets.roof,
+        innerW * 0.3,
+        0.14,
+        innerD * 0.3,
+        cx + sx * (innerW / 2 - innerW * 0.17),
+        base + 0.12,
+        cz + sz * (innerD / 2 - innerD * 0.17),
+        '#3d8a5f',
+      );
+    }
+  }
+
+  // Chafariz central com anel luminoso.
+  const radius = Math.max(2.4, Math.min(innerW, innerD) * 0.2);
+  const basin = new THREE.CylinderGeometry(radius + 1.2, radius + 1.4, 0.24, 20);
+  basin.translate(cx, base + 0.16, cz);
+  buckets.trim.push(paintGeometry(basin, '#c9d3de'));
+  const water = new THREE.CylinderGeometry(radius, radius, 0.12, 20);
+  water.translate(cx, base + 0.28, cz);
+  buckets.roof.push(paintGeometry(water, '#156b86'));
+  const ring = new THREE.TorusGeometry(radius * 0.7, 0.12, 6, 20);
+  ring.rotateX(Math.PI / 2);
+  ring.translate(cx, base + 0.36, cz);
+  buckets.emissive.push(paintGeometry(ring, PALETTE.amber));
+
+  // Bancos voltados para o chafariz.
+  for (const sx of [-1, 1]) {
+    addTrimBox(buckets.trim, 2.0, 0.12, 0.55, cx + sx * (radius + 2.4), base + 0.5, cz, '#a97f54');
+    addTrimBox(buckets.trim, 2.0, 0.45, 0.12, cx + sx * (radius + 2.4), base + 0.26, cz - 0.24, '#8a6743');
+  }
+
+  // Arborização do largo: 1 árvore a cada ~50 m² de área permeável.
+  const greenArea = innerW * innerD * 0.4;
+  const target = Math.max(2, Math.min(7, Math.round(greenArea / 50)));
+  let placed = 0;
+  for (let attempt = 0; attempt < target * 8 && placed < target; attempt += 1) {
+    const tx = cx - innerW / 2 + 1.6 + random() * (innerW - 3.2);
+    const tz = cz - innerD / 2 + 1.6 + random() * (innerD - 3.2);
+    if (Math.hypot(tx - cx, tz - cz) < radius + 2.6) continue;
+    if (Math.abs(tx - cx) < 2.4 || Math.abs(tz - cz) < 2.4) continue;
+
+    const trunk = new THREE.CylinderGeometry(0.14, 0.2, 2.2, 5);
+    trunk.translate(tx, base + 1.1, tz);
+    buckets.trim.push(paintGeometry(trunk, '#6b5544'));
+    const crown = new THREE.SphereGeometry(1.7, 7, 5);
+    crown.scale(1, 0.9, 1);
+    crown.translate(tx, base + 3.2, tz);
+    buckets.foliage.push(paintGeometry(crown, PALETTE.foliage[placed % PALETTE.foliage.length]));
+    placed += 1;
+  }
+
+  buildingRects.push({
+    minX: cx - radius - 1.4,
+    maxX: cx + radius + 1.4,
+    minZ: cz - radius - 1.4,
+    maxZ: cz + radius + 1.4,
+  });
+}
+
+// Quarteirão histórico completo: casarios no perímetro e largo central
 // arborizado com chafariz, criando o túnel verde da rua histórica.
 export function buildHistoricBlock(block, base, random, buckets, buildingRects) {
   buildHistoricRow(block.lot, base, random, buckets, buildingRects);
+  addHistoricLargo(block.lot, base, random, buckets, buildingRects);
 }

@@ -8,6 +8,7 @@ import { createGround } from './world/ground.js';
 import { createCoast } from './world/coast.js';
 import { createBoardwalk } from './world/boardwalk.js';
 import { createOrla } from './world/orla.js';
+import { createBeachAccess } from './world/beachAccess.js';
 import { createRoadNetwork } from './world/roads.js';
 import { createBlocks } from './world/blocks.js';
 import { createBuildings } from './world/buildings.js';
@@ -21,6 +22,9 @@ import { createStreetCafes } from './world/cafes.js';
 import { createViaduct } from './world/viaduct.js';
 import { createCrowd } from './world/crowd.js';
 import { createTrafficNetwork } from './world/traffic.js';
+import { createSkyTraffic } from './world/skyTraffic.js';
+import { createHolograms } from './world/holograms.js';
+import { createHyperloop } from './world/hyperloop.js';
 import { createControlsUI } from './ui/controls.js';
 
 const canvas = document.querySelector('#scene');
@@ -60,12 +64,24 @@ scene.add(airport.group);
 scene.add(boardwalk);
 scene.add(orla.group);
 
+// Acessos da orla para a areia (passarelas, cercas baixas e vegetação costeira).
+const beachAccess = createBeachAccess(layout, lighting, orla.promenadeYAt);
+scene.add(beachAccess);
+
 const traffic = createTrafficNetwork(layout, lighting);
 const crowd = createCrowd(layout, lighting, traffic);
 const life = createUrbanLife(layout, lighting);
 scene.add(traffic.group);
 scene.add(crowd.group);
 scene.add(life.group);
+
+// Camada futurista: tráfego aéreo, hologramas e trem-bala em tubo translúcido.
+const skyTraffic = createSkyTraffic(layout, lighting);
+scene.add(skyTraffic.group);
+const holograms = createHolograms(layout, lighting);
+scene.add(holograms.group);
+const hyperloop = createHyperloop(layout, lighting);
+scene.add(hyperloop.group);
 
 lighting.syncNow();
 
@@ -91,6 +107,9 @@ renderer.setAnimationLoop(() => {
   traffic.update(delta);
   crowd.update(delta);
   life.update(delta);
+  skyTraffic.update(delta);
+  holograms.update(delta);
+  hyperloop.update(delta);
   lighting.update(delta);
   setup.update(delta);
 
@@ -108,6 +127,9 @@ window.__cidade = {
   ui,
   traffic,
   crowd,
+  skyTraffic,
+  holograms,
+  hyperloop,
   orla,
   amusement,
   landmarks,

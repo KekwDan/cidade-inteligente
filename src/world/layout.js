@@ -1,48 +1,71 @@
 import { CITY, ISLAND } from '../config.js';
-import { mulberry32 } from '../lib/random.js';
 import { islandRadiusAt } from './islandShape.js';
 
-const LEVELS = [
-  { kind: 'avenue', width: CITY.avenueWidth },
-  { kind: 'street', width: CITY.streetWidth },
-  { kind: 'street', width: CITY.streetWidth },
-  { kind: 'lane', width: CITY.laneWidth },
-  { kind: 'alley', width: CITY.alleyWidth },
+// --- Malha viária ---------------------------------------------------------
+// Grade explícita: todas as vias atravessam a cidade de ponta a ponta e se
+// cruzam de verdade. As distâncias entre eixos variam por setor, o que dá
+// quadras de 43 m a 95 m sem trechos secos nem ruas interrompidas.
+const VERTICAL = [
+  { offset: -160, width: 10, kind: 'street' },
+  { offset: -80, width: 10, kind: 'street' },
+  { offset: 0, width: 16, kind: 'avenue' }, // Avenida Central (viaduto)
+  { offset: 80, width: 10, kind: 'street' },
+  { offset: 160, width: 10, kind: 'street' },
 ];
 
-const MAX_DEPTH = 5;
+const HORIZONTAL = [
+  { offset: -160, width: 10, kind: 'street' },
+  { offset: -80, width: 14, kind: 'avenue' }, // Avenida do Aeroporto
+  { offset: 0, width: 10, kind: 'street' },
+  { offset: 80, width: 10, kind: 'street' },
+  { offset: 160, width: 16, kind: 'avenue' }, // Avenida do Porto -> ponte
+  { offset: 216, width: 10, kind: 'street' },
+];
 
-// Pontos icônicos de Recife reservados dentro da malha urbana.
-export const LANDMARK_BLOCKS = {
-  29: 'historic', // Rua do Bom Jesus / Recife Antigo
-  30: 'portodigital', // Núcleo tecnológico portuário
-  31: 'marcozero', // Praça do Marco Zero e armazéns do porto
-};
+// Malha da margem leste do canal, conectada pela ponte estaiada. A via
+// marginal começa exatamente no pé da rampa da ponte (x = 353) e desce até o
+// fim do bairro: a ponte entrega o tráfego numa rua real, não no gramado.
+const EAST_VERTICAL = [{ offset: 360, width: 14, kind: 'street', from: 160, to: 260 }];
+const EAST_HORIZONTAL = [{ offset: 216, width: 10, kind: 'street' }];
 
-// Canal de maré a leste da malha, com a ponte estaiada sobre ele.
+// Canal de maré no sudeste da ilha, entre o aeroporto (norte) e a margem
+// leste (sul). A ponte estaiada o transpõe no eixo da Avenida do Porto.
 export const CANAL = {
   minX: 288,
   maxX: 314,
-  minZ: -132,
-  maxZ: 250,
+  minZ: 140,
+  maxZ: 262,
   waterY: 0.07,
 };
 
 export const BRIDGE = {
-  z: 212,
-  fromX: 258,
-  toX: 349,
+  z: 160,
+  fromX: 260,
+  toX: 353,
   towerX: 301,
-  deckY: 6.2,
+  deckY: 4.4,
 };
 
-// Bairro histórico da margem leste do canal.
-export const EAST_BANK = { minX: 322, maxX: 398, minZ: 118, maxZ: 262 };
+// Bairro da margem leste: quadras reais servidas pela rua da ponte.
+export const EAST_BANK = { minX: 322, maxX: 398, minZ: 168, maxZ: 260 };
+
+// Marcos urbanos ancorados em coordenadas, resolvidos para o quarteirão que
+// os contém — sem depender da ordem em que a malha foi fatiada.
+const LANDMARKS = [
+  { key: 'portodigital', x: 212, z: 118 },
+  { key: 'marcozero', x: 212, z: 240 },
+  { key: 'mall', x: -41, z: -39 },
+  { key: 'plaza', x: -120, z: 40 },
+  { key: 'plaza', x: 41, z: 118 },
+];
+
+const WATERFRONT = { maxZ: 260, minZ: 221 };
 
 function boundaryRadiusAt(x, z) {
   return islandRadiusAt(Math.atan2(z, x));
 }
 
+// Alcance do trecho de via que sai da malha e chega à esplanada costeira.
 function boardwalkReach(originX, originZ, stepX, stepZ, halfWidth, margin) {
   const gapAt = (t, offset) => {
     const x = originX + stepX * t - stepZ * offset;
@@ -66,42 +89,44 @@ function boardwalkReach(originX, originZ, stepX, stepZ, halfWidth, margin) {
   return Math.max(reachFor(-halfWidth), reachFor(0), reachFor(halfWidth));
 }
 
-// Classificação espacial clara e coerente dos setores urbanos da ilha:
-// - Centro Tecnológico (skyscrapers): núcleo central compacto
-// - Shopping Central (mall): grande centro comercial no coração da cidade
-// - Área Comercial (commerce): setor leste e sudeste
-// - Área Residencial (residential): bairros oeste, noroeste e nordeste
-// - Praças (plaza): respiros cívicos estratégicos no núcleo e no comércio
-function assignBlockZone(block) {
-  const landmark = LANDMARK_BLOCKS[block.id];
-  if (landmark) return landmark;
+function pointInRect(x, z, rect, margin = 0) {
+  return (
+    x >= rect.minX - margin &&
+    x <= rect.maxX + margin &&
+    z >= rect.minZ - margin &&
+    z <= rect.maxZ + margin
+  );
+}
+
+// Zonas: cada quarteirão recebe uma função urbana clara. O centro tecnológico
+// fica compacto, o comércio acompanha a Avenida do Porto, a orla vira parque
+// linear e os bairros residenciais ocupam o oeste e o norte.
+function zoneFor(block) {
+  if (block.eastBank) {
+    return block.quayFront ? 'plaza' : 'historic';
+  }
+
+  for (const mark of LANDMARKS) {
+    if (pointInRect(mark.x, mark.z, block)) return mark.key;
+  }
 
   const cx = block.centerX;
   const cz = block.centerZ;
-  const dist = Math.hypot(cx, cz);
 
-  // Shopping Central - no coração da cidade (bloco mais central grande)
-  // Identificamos o bloco mais próximo do centro (0,0) que seja grande o suficiente
-  if (dist < 60 && (block.maxX - block.minX) > 40 && (block.maxZ - block.minZ) > 40) {
-    return 'mall';
+  // Orla sul: parque linear e, a leste, o casario histórico à beira-mar.
+  if (cz > WATERFRONT.minZ) {
+    return cx >= 85 ? 'historic' : 'waterfront';
   }
 
-  // Praças abertas integradas aos setores de alta densidade
-  if (block.id === 13 || block.id === 30) {
-    return 'plaza';
-  }
+  // Corredor de comércio e serviços da Avenida do Porto.
+  if (cz >= 168) return 'commerce';
 
-  // Núcleo Tecnológico (arranha-céus futurísticos) - expandido para cidade maior
-  if (dist < 120 && cx > -80 && cx < 120 && cz > -100 && cz < 80) {
-    return 'skyscrapers';
-  }
+  // Núcleo tecnológico compacto no centro-norte (não alcança o extremo norte).
+  if (cz > -170 && cz < 60 && Math.abs(cx) <= 80) return 'skyscrapers';
 
-  // Área Comercial (leste / sul-central) - expandida
-  if ((cx > 50 && cz > -40) || (cx > -50 && cz > 100)) {
-    return 'commerce';
-  }
+  // Comércio de rua acompanhando a Avenida Central no trecho sul do centro.
+  if (Math.abs(cx) <= 80 && cz >= 85) return 'commerce';
 
-  // Área Residencial (restante da malha urbana)
   return 'residential';
 }
 
@@ -110,14 +135,11 @@ export function createLayout(config = CITY) {
     seed,
     cityWidth,
     cityDepth,
-    minBlock,
     sidewalkWidth,
     curbHeight,
     cornerRadius,
     stubLength,
   } = config;
-
-  const random = mulberry32(seed + 7);
 
   const width = cityWidth;
   const depth = cityDepth;
@@ -129,9 +151,35 @@ export function createLayout(config = CITY) {
   const streets = [];
   const blocks = [];
 
-  const addBlock = (rect) => {
+  const verticals = VERTICAL.map((street) => ({ ...street, axis: 'z', from: minZ, to: maxZ }));
+  const horizontals = HORIZONTAL.map((street) => ({ ...street, axis: 'x', from: minX, to: maxX }));
+
+  // --- Eixos que saem da malha ------------------------------------------
+  const southTheta = Math.PI / 2;
+  const southStreet = verticals.find((street) => street.offset === 0);
+  const southReach = Math.max(
+    stubLength,
+    boardwalkReach(southStreet.offset, maxZ, 0, 1, southStreet.width / 2, 3),
+  );
+  const amusementAnchor = {
+    x: southStreet.offset,
+    z: islandRadiusAt(southTheta) + ISLAND.boardwalkWidth,
+  };
+
+  // Acesso leste ao aeroporto, alinhado com a Avenida do Aeroporto.
+  const airportStreet = horizontals.find((street) => street.offset === -80);
+  const airportStub = 32;
+  const airportAnchor = { x: maxX + airportStub, z: airportStreet.offset };
+
+  // --- Quarteirões da malha principal ------------------------------------
+  const columns = [-width / 2, ...VERTICAL.map((street) => street.offset), width / 2];
+  const rows = [-depth / 2, ...HORIZONTAL.map((street) => street.offset), depth / 2];
+
+  const addBlock = (rect, extra = {}) => {
     const w = rect.maxX - rect.minX;
     const d = rect.maxZ - rect.minZ;
+    if (w < 8 || d < 8) return;
+
     const sidewalk = Math.min(sidewalkWidth, Math.min(w, d) * 0.2);
     const block = {
       id: blocks.length,
@@ -150,246 +198,253 @@ export function createLayout(config = CITY) {
         maxZ: rect.maxZ - sidewalk,
       },
       zone: 'residential',
+      ...extra,
     };
-    block.zone = assignBlockZone(block);
+    block.zone = zoneFor(block);
     blocks.push(block);
   };
 
-  const split = (rect, level) => {
-    const w = rect.maxX - rect.minX;
-    const d = rect.maxZ - rect.minZ;
-    const spec = LEVELS[Math.min(level, LEVELS.length - 1)];
-    const long = Math.max(w, d);
-    const short = Math.min(w, d);
-
-    if (level >= MAX_DEPTH || long < minBlock * 2 + spec.width || short < minBlock) {
-      addBlock(rect);
-      return;
-    }
-
-    const alongX = w >= d;
-    const half = spec.width / 2;
-
-    if (alongX) {
-      const low = rect.minX + half + minBlock;
-      const high = rect.maxX - half - minBlock;
-      const cut = low + (high - low) * (0.3 + random() * 0.4);
-      streets.push({
-        axis: 'z',
-        offset: cut,
-        width: spec.width,
-        kind: spec.kind,
-        from: rect.minZ,
-        to: rect.maxZ,
-      });
-      split({ ...rect, maxX: cut - half }, level + 1);
-      split({ ...rect, minX: cut + half }, level + 1);
-    } else {
-      const low = rect.minZ + half + minBlock;
-      const high = rect.maxZ - half - minBlock;
-      const cut = low + (high - low) * (0.3 + random() * 0.4);
-      streets.push({
-        axis: 'x',
-        offset: cut,
-        width: spec.width,
-        kind: spec.kind,
-        from: rect.minX,
-        to: rect.maxX,
-      });
-      split({ ...rect, maxZ: cut - half }, level + 1);
-      split({ ...rect, minZ: cut + half }, level + 1);
-    }
+  // Recuo de cada célula até a borda do asfalto da via vizinha. A consulta é
+  // feita no eixo certo, porque x = 0 e z = 0 têm larguras diferentes.
+  const edgeBefore = (offset, axis) => {
+    const specs = axis === 'z' ? VERTICAL : HORIZONTAL;
+    const spec = specs.find((s) => s.offset === offset);
+    return spec ? spec.width / 2 : 0;
+  };
+  const eastEdgeBefore = (offset, axis) => {
+    const specs = axis === 'z' ? EAST_VERTICAL : EAST_HORIZONTAL;
+    const spec = specs.find((s) => s.offset === offset);
+    return spec ? spec.width / 2 : 0;
   };
 
-  split({ minX, maxX, minZ, maxZ }, 0);
+  for (let c = 0; c < columns.length - 1; c += 1) {
+    for (let r = 0; r < rows.length - 1; r += 1) {
+      addBlock({
+        minX: columns[c] + edgeBefore(columns[c], 'z'),
+        maxX: columns[c + 1] - edgeBefore(columns[c + 1], 'z'),
+        minZ: rows[r] + edgeBefore(rows[r], 'x'),
+        maxZ: rows[r + 1] - edgeBefore(rows[r + 1], 'x'),
+      });
+    }
+  }
 
-  // --- Asfalto sem sobreposição --------------------------------------------
+  // --- Quarteirões da margem leste ---------------------------------------
+  const eastColumns = [EAST_BANK.minX, ...EAST_VERTICAL.map((street) => street.offset), EAST_BANK.maxX];
+  const eastRows = [EAST_BANK.minZ, ...EAST_HORIZONTAL.map((street) => street.offset), EAST_BANK.maxZ];
+
+  for (let c = 0; c < eastColumns.length - 1; c += 1) {
+    for (let r = 0; r < eastRows.length - 1; r += 1) {
+      addBlock(
+        {
+          minX: eastColumns[c] + eastEdgeBefore(eastColumns[c], 'z'),
+          maxX: eastColumns[c + 1] - eastEdgeBefore(eastColumns[c + 1], 'z'),
+          minZ: eastRows[r] + eastEdgeBefore(eastRows[r], 'x'),
+          maxZ: eastRows[r + 1] - eastEdgeBefore(eastRows[r + 1], 'x'),
+        },
+        { eastBank: true, quayFront: c === 0 },
+      );
+    }
+  }
+
+  // --- Ruas: todas contínuas dentro do seu setor -------------------------
+  for (const street of verticals) {
+    streets.push({
+      axis: 'z',
+      offset: street.offset,
+      width: street.width,
+      kind: street.kind,
+      from: street.from,
+      to: street.to,
+    });
+  }
+  for (const street of horizontals) {
+    streets.push({
+      axis: 'x',
+      offset: street.offset,
+      width: street.width,
+      kind: street.kind,
+      from: street.from,
+      to: street.to,
+    });
+  }
+  for (const street of EAST_VERTICAL) {
+    streets.push({
+      axis: 'z',
+      offset: street.offset,
+      width: street.width,
+      kind: street.kind,
+      from: street.from ?? EAST_BANK.minZ,
+      to: street.to ?? EAST_BANK.maxZ,
+    });
+  }
+  for (const street of EAST_HORIZONTAL) {
+    streets.push({
+      axis: 'x',
+      offset: street.offset,
+      width: street.width,
+      kind: street.kind,
+      from: EAST_BANK.minX,
+      to: EAST_BANK.maxX,
+    });
+  }
+
+  // --- Asfalto sem sobreposição e cruzamentos reais ----------------------
   const roadRects = [];
   const roadSegments = [];
   const intersections = [];
 
-  const vertical = streets.filter((street) => street.axis === 'z');
-  const horizontal = streets.filter((street) => street.axis === 'x');
-
-  for (const v of vertical) {
-    const crossings = horizontal
+  const crossingStreets = (street, axis) =>
+    (axis === 'z' ? streets.filter((s) => s.axis === 'x') : streets.filter((s) => s.axis === 'z'))
       .filter(
-        (h) =>
-          h.from <= v.offset &&
-          h.to >= v.offset &&
-          v.from <= h.offset &&
-          v.to >= h.offset,
+        (other) =>
+          other.offset > street.from &&
+          other.offset < street.to &&
+          street.offset >= other.from &&
+          street.offset <= other.to,
       )
       .sort((a, b) => a.offset - b.offset);
 
-    let z = v.from;
-    for (const h of crossings) {
-      const start = Math.max(h.offset - h.width / 2, z);
-      const end = Math.min(h.offset + h.width / 2, v.to);
-      if (end <= start) continue;
+  for (const street of streets.filter((s) => s.axis === 'z')) {
+    const crossings = crossingStreets(street, 'z');
+    let from = street.from;
 
-      if (start > z + 0.01) {
-        roadRects.push({ x: v.offset, z: (z + start) / 2, w: v.width, d: start - z });
+    for (const other of crossings) {
+      const start = other.offset - other.width / 2;
+      const end = other.offset + other.width / 2;
+      if (start - from > 0.01) {
+        roadRects.push({ x: street.offset, z: (from + start) / 2, w: street.width, d: start - from });
         roadSegments.push({
           axis: 'z',
-          offset: v.offset,
-          from: z,
+          offset: street.offset,
+          from,
           to: start,
-          width: v.width,
-          kind: v.kind,
+          width: street.width,
+          kind: street.kind,
         });
       }
-
-      roadRects.push({ x: v.offset, z: (start + end) / 2, w: v.width, d: end - start });
-      intersections.push({ x: v.offset, z: h.offset, w: v.width, d: end - start });
-      z = Math.max(z, end);
+      roadRects.push({ x: street.offset, z: other.offset, w: street.width, d: other.width });
+      intersections.push({
+        x: street.offset,
+        z: other.offset,
+        w: street.width,
+        d: other.width,
+        vKind: street.kind,
+        hKind: other.kind,
+      });
+      from = Math.max(from, end);
     }
 
-    if (v.to - z > 0.01) {
-      roadRects.push({ x: v.offset, z: (z + v.to) / 2, w: v.width, d: v.to - z });
+    if (street.to - from > 0.01) {
+      roadRects.push({ x: street.offset, z: (from + street.to) / 2, w: street.width, d: street.to - from });
       roadSegments.push({
         axis: 'z',
-        offset: v.offset,
-        from: z,
-        to: v.to,
-        width: v.width,
-        kind: v.kind,
+        offset: street.offset,
+        from,
+        to: street.to,
+        width: street.width,
+        kind: street.kind,
       });
     }
   }
 
-  for (const h of horizontal) {
-    const crossings = vertical
-      .filter(
-        (v) =>
-          v.from <= h.offset &&
-          v.to >= h.offset &&
-          h.from <= v.offset &&
-          h.to >= v.offset,
-      )
-      .sort((a, b) => a.offset - b.offset);
+  for (const street of streets.filter((s) => s.axis === 'x')) {
+    const crossings = crossingStreets(street, 'x');
+    let from = street.from;
 
-    let x = h.from;
-    for (const v of crossings) {
-      const start = Math.max(v.offset - v.width / 2, x);
-      const end = Math.min(v.offset + v.width / 2, h.to);
-      if (end <= start) continue;
-
-      if (start > x + 0.01) {
-        roadRects.push({ x: (x + start) / 2, z: h.offset, w: start - x, d: h.width });
+    for (const other of crossings) {
+      const start = other.offset - other.width / 2;
+      const end = other.offset + other.width / 2;
+      if (start - from > 0.01) {
+        roadRects.push({ x: (from + start) / 2, z: street.offset, w: start - from, d: street.width });
         roadSegments.push({
           axis: 'x',
-          offset: h.offset,
-          from: x,
+          offset: street.offset,
+          from,
           to: start,
-          width: h.width,
-          kind: h.kind,
+          width: street.width,
+          kind: street.kind,
         });
       }
-
-      x = Math.max(x, end);
+      from = Math.max(from, end);
     }
 
-    if (h.to - x > 0.01) {
-      roadRects.push({ x: (x + h.to) / 2, z: h.offset, w: h.to - x, d: h.width });
+    if (street.to - from > 0.01) {
+      roadRects.push({ x: (from + street.to) / 2, z: street.offset, w: street.to - from, d: street.width });
       roadSegments.push({
         axis: 'x',
-        offset: h.offset,
-        from: x,
-        to: h.to,
-        width: h.width,
-        kind: h.kind,
+        offset: street.offset,
+        from,
+        to: street.to,
+        width: street.width,
+        kind: street.kind,
       });
     }
   }
 
-  // --- Travessias de pedestres ----------------------------------------------
+  // Trecho sul da Avenida Central até a esplanada (parque e píer).
+  roadRects.push({ x: southStreet.offset, z: maxZ + southReach / 2, w: southStreet.width, d: southReach });
+  roadSegments.push({
+    axis: 'z',
+    offset: southStreet.offset,
+    from: maxZ,
+    to: maxZ + southReach,
+    width: southStreet.width,
+    kind: 'avenue',
+  });
+
+  // Acesso leste ao aeroporto.
+  roadRects.push({ x: maxX + airportStub / 2, z: airportStreet.offset, w: airportStub, d: airportStreet.width });
+  roadSegments.push({
+    axis: 'x',
+    offset: airportStreet.offset,
+    from: maxX,
+    to: maxX + airportStub,
+    width: airportStreet.width,
+    kind: 'avenue',
+  });
+
+  // --- Travessias de pedestres: duas por aproximação de cruzamento -------
   const crossings = [];
-  for (const street of streets) {
-    if (street.to - street.from < 15) continue;
-    const perpendicular = street.axis === 'z' ? horizontal : vertical;
-
-    for (const end of [
-      { at: street.from, dir: 1 },
-      { at: street.to, dir: -1 },
-    ]) {
-      const meets = perpendicular.some(
-        (other) =>
-          Math.abs(end.at - other.offset) <= other.width / 2 + 0.05 &&
-          street.offset >= other.from - 0.05 &&
-          street.offset <= other.to + 0.05,
-      );
-      if (!meets) continue;
-      crossings.push({
-        axis: street.axis,
-        offset: street.offset,
-        at: end.at + end.dir * 5.5,
-        width: street.width,
-      });
+  for (const node of intersections) {
+    const vStreet = streets.find(
+      (s) => s.axis === 'z' && Math.abs(s.offset - node.x) < 0.5 && s.width === node.w,
+    );
+    const hStreet = streets.find(
+      (s) => s.axis === 'x' && Math.abs(s.offset - node.z) < 0.5 && s.width === node.d,
+    );
+    if (vStreet && node.d >= 5.5) {
+      for (const dir of [-1, 1]) {
+        crossings.push({
+          axis: 'z',
+          offset: vStreet.offset,
+          at: node.z + dir * (node.d / 2 + 3.4),
+          width: vStreet.width,
+        });
+      }
+    }
+    if (hStreet && node.w >= 5.5) {
+      for (const dir of [-1, 1]) {
+        crossings.push({
+          axis: 'x',
+          offset: hStreet.offset,
+          at: node.x + dir * (node.w / 2 + 3.4),
+          width: hStreet.width,
+        });
+      }
     }
   }
 
-  // --- Apenas duas saídas externas limpas: avenida sul (parque) e acesso leste (aeroporto) ---
-  const southTheta = Math.PI / 2;
-  let amusementAnchor = {
-    x: 3.35,
-    z: islandRadiusAt(southTheta) + ISLAND.boardwalkWidth,
-  };
-  let airportAnchor = { x: 148, z: -33.1 };
+  // --- Reservas de solo --------------------------------------------------
+  const airportReserve = { minX: 278, maxX: 386, minZ: -132, maxZ: 132 };
+  const amusementReserve = { minX: -40, maxX: 40, minZ: 250, maxZ: 320 };
 
-  for (const street of streets) {
-    // 1. Avenida principal sul até a esplanada e o píer do parque
-    if (street.axis === 'z' && street.kind === 'avenue' && Math.abs(street.to - maxZ) < 0.01) {
-      const length = Math.max(
-        stubLength,
-        boardwalkReach(street.offset, maxZ, 0, 1, street.width / 2, 3),
-      );
-      const theta = Math.atan2(islandRadiusAt(southTheta), street.offset);
-      amusementAnchor = {
-        x: street.offset,
-        z: islandRadiusAt(theta) + ISLAND.boardwalkWidth,
-      };
-      roadRects.push({
-        x: street.offset,
-        z: maxZ + length / 2,
-        w: street.width,
-        d: length,
-      });
-      roadSegments.push({
-        axis: 'z',
-        offset: street.offset,
-        from: maxZ,
-        to: maxZ + length,
-        width: street.width,
-        kind: street.kind,
-      });
-    }
-
-    // 2. Via única de acesso leste conectando a malha ao aeroporto
-    if (
-      street.axis === 'x' &&
-      street.kind === 'street' &&
-      Math.abs(street.to - maxX) < 0.01 &&
-      street.offset < 0
-    ) {
-      const length = 26;
-      airportAnchor = { x: maxX + length, z: street.offset };
-      roadRects.push({
-        x: maxX + length / 2,
-        z: street.offset,
-        w: length,
-        d: street.width,
-      });
-      roadSegments.push({
-        axis: 'x',
-        offset: street.offset,
-        from: maxX,
-        to: maxX + length,
-        width: street.width,
-        kind: street.kind,
-      });
-    }
-  }
+  const landmarkExclusions = [
+    { minX: CANAL.minX - 8, maxX: CANAL.maxX + 8, minZ: CANAL.minZ - 8, maxZ: CANAL.maxZ + 8 },
+    { minX: BRIDGE.fromX - 2, maxX: BRIDGE.toX + 2, minZ: BRIDGE.z - 9, maxZ: BRIDGE.z + 9 },
+    { minX: EAST_BANK.minX - 4, maxX: EAST_BANK.maxX + 4, minZ: EAST_BANK.minZ - 4, maxZ: EAST_BANK.maxZ + 4 },
+    airportReserve,
+    amusementReserve,
+  ];
 
   return {
     config,
@@ -412,32 +467,14 @@ export function createLayout(config = CITY) {
     crossings,
     amusementAnchor,
     airportAnchor,
+    airportReserve,
+    waterfront: { minX, maxX, minZ: WATERFRONT.minZ, maxZ },
     landmarks: {
-      blocks: LANDMARK_BLOCKS,
+      blocks: LANDMARKS,
       canal: CANAL,
       bridge: BRIDGE,
       eastBank: EAST_BANK,
     },
-    // Áreas onde vegetação e mobiliário urbano não devem entrar.
-    landmarkExclusions: [
-      {
-        minX: CANAL.minX - 8,
-        maxX: CANAL.maxX + 8,
-        minZ: CANAL.minZ - 8,
-        maxZ: CANAL.maxZ + 8,
-      },
-      {
-        minX: BRIDGE.fromX - 2,
-        maxX: BRIDGE.toX + 2,
-        minZ: BRIDGE.z - 14,
-        maxZ: BRIDGE.z + 14,
-      },
-      {
-        minX: EAST_BANK.minX - 4,
-        maxX: EAST_BANK.maxX + 4,
-        minZ: EAST_BANK.minZ - 4,
-        maxZ: EAST_BANK.maxZ + 4,
-      },
-    ],
+    landmarkExclusions,
   };
 }

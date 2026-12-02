@@ -4,14 +4,18 @@ import { boxAt, createInstancedMesh, mergeToMesh, paintGeometry, scaleUV } from 
 import { mulberry32 } from '../lib/random.js';
 import { TILE } from '../textures.js';
 import {
-  BEACH_ARC_END,
-  BEACH_ARC_START,
   DRY_BEACH_OFFSET,
   WATER_Y,
   beachEdgeRadius,
   sandHeightAt,
   sandPointAt,
 } from './beach.js';
+import {
+  BEACH_ACCESSES,
+  ORLA_ARC_END,
+  ORLA_ARC_START,
+  isOnAccess,
+} from './beachAccess.js';
 
 // Orla urbana inspirada em Boa Viagem / Parque Dona Lindu:
 // calçadão largo + ciclovia + quadras + parque linear + arrecifes,
@@ -19,8 +23,8 @@ import {
 
 const PROMENADE_WIDTH = 26;
 const PROMENADE_SEGMENTS = 150;
-const ARC_START = BEACH_ARC_START + 0.035;
-const ARC_END = BEACH_ARC_END - 0.035;
+const ARC_START = ORLA_ARC_START;
+const ARC_END = ORLA_ARC_END;
 
 // Perfil do calçadão (deslocamento radial -> altura).
 const PROMENADE_PROFILE = [
@@ -279,6 +283,8 @@ export function createOrla(layout, textures, lighting) {
     const u1 = u0 + 0.019;
     if (u0 > 0.97) break;
     if (courtSpanGuard(u0 + 0.01)) continue;
+    // A boca de cada acesso à praia interrompe a faixa verde do parque.
+    if (BEACH_ACCESSES.some((access) => Math.abs(u0 + 0.01 - access.u) < 0.018)) continue;
     const thetaA = THREE.MathUtils.lerp(ARC_START, ARC_END, u0);
     const thetaB = THREE.MathUtils.lerp(ARC_START, ARC_END, u1);
     grassSpans.push(arcSegment(thetaA, thetaB, 23.6, 25.6, promenadeYAt));
@@ -312,7 +318,14 @@ export function createOrla(layout, textures, lighting) {
     if (courtSpanGuard(u) && c % 3 !== 0) continue;
     const theta = THREE.MathUtils.lerp(ARC_START, ARC_END, u);
     addPalm(theta, 2.0 + random() * 1.2, 0.82 + random() * 0.3);
-    if (c % 2 === 0) addPalm(theta + 0.004, 24.0 + random() * 1.4, 0.75 + random() * 0.25);
+    if (c % 2 === 0) {
+      const outerTheta = theta + 0.004;
+      const outerOffset = 24.0 + random() * 1.4;
+      // Coqueiros não podem fechar a passarela de acesso.
+      if (!isOnAccess(outerTheta, outerOffset, 1.6)) {
+        addPalm(outerTheta, outerOffset, 0.75 + random() * 0.25);
+      }
+    }
   }
 
   const trunkMat = new THREE.MeshStandardMaterial({ color: '#8b7355', roughness: 0.92 });
@@ -338,6 +351,8 @@ export function createOrla(layout, textures, lighting) {
     const theta = THREE.MathUtils.lerp(ARC_START, ARC_END, u) + (random() - 0.5) * 0.012;
     const offset = 30 + random() * Math.max(12, DRY_BEACH_OFFSET - 44);
     if (offset > DRY_BEACH_OFFSET - 12) continue;
+    // Nem guarda-sol nem espreguiçadeira em cima do caminho de acesso.
+    if (isOnAccess(theta, offset, 3.4)) continue;
     const point = sandPointAt(theta, offset);
     // Nas pontas a praia afunda; só instala conjuntos em areia emersa.
     if (point.y < WATER_Y + 0.5) continue;
@@ -382,7 +397,9 @@ export function createOrla(layout, textures, lighting) {
     const u = 0.19 + random() * 0.62;
     if (courtSpanGuard(u)) continue;
     const theta = THREE.MathUtils.lerp(ARC_START, ARC_END, u);
-    const point = sandPointAt(theta, 26.5 + random() * 3);
+    const offset = 26.5 + random() * 3;
+    if (isOnAccess(theta, offset, 3.2)) continue;
+    const point = sandPointAt(theta, offset);
     if (point.y < WATER_Y + 0.45) continue;
     dummy.position.set(point.x, point.y, point.z);
     dummy.rotation.set(0, -theta, 0);
@@ -416,6 +433,8 @@ export function createOrla(layout, textures, lighting) {
       const u = THREE.MathUtils.lerp(u0, u1, random());
       const theta = THREE.MathUtils.lerp(ARC_START, ARC_END, u);
       const offset = DRY_BEACH_OFFSET - 20 + random() * 24;
+      // Arrecifes acompanham a costa, mas nunca invadem a trilha de acesso.
+      if (isOnAccess(theta, offset, 2.4)) continue;
       const point = sandPointAt(theta, offset);
       const scale = 0.9 + random() * 2.4;
       dummy.position.set(point.x, point.y + scale * 0.24, point.z);

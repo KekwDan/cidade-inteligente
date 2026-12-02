@@ -130,6 +130,78 @@ export function discGeometry(radiusAt, segments = 192) {
   return geometry;
 }
 
+// Varre uma seção retangular ao longo de uma diretriz de estações { s, y }.
+// Gera um sólido fechado e contínuo — usado em tabuleiros, rampas, muretas e
+// guarda-corpos que precisam acompanhar a mesma curva sem emendas nem buracos.
+// `axis` indica o eixo da diretriz ('x' ou 'z'); `lateral` desloca a seção.
+export function profileSweep(
+  stations,
+  { axis = 'z', lateral = 0, width = 1, height = 1, yOffset = 0, color = '#ffffff' },
+) {
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+  const half = width / 2;
+
+  const point = (offset, s, y) => {
+    const l = lateral + offset;
+    return axis === 'z' ? [l, y, s] : [s, y, l];
+  };
+
+  const quad = (a, b, c, d) => {
+    // O sentido do percurso inverte a orientação das faces: para diretriz no
+    // eixo X o quad é montado ao contrário para manter as normais para fora.
+    const corners = axis === 'x' ? [a, d, c, a, c, b] : [a, b, c, a, c, d];
+    for (const corner of corners) {
+      positions.push(corner[0], corner[1], corner[2]);
+      uvs.push(0.5, corner[2]);
+    }
+    const base = indices.length;
+    indices.push(base, base + 1, base + 2, base + 3, base + 4, base + 5);
+  };
+
+  for (let i = 0; i < stations.length - 1; i += 1) {
+    const s0 = stations[i].s;
+    const s1 = stations[i + 1].s;
+    const top0 = stations[i].y + yOffset + height;
+    const top1 = stations[i + 1].y + yOffset + height;
+    const bot0 = stations[i].y + yOffset;
+    const bot1 = stations[i + 1].y + yOffset;
+
+    // topo
+    quad(point(-half, s0, top0), point(-half, s1, top1), point(half, s1, top1), point(half, s0, top0));
+    // fundo
+    quad(point(-half, s0, bot0), point(half, s0, bot0), point(half, s1, bot1), point(-half, s1, bot1));
+    // lateral direita
+    quad(point(half, s0, top0), point(half, s0, bot0), point(half, s1, bot1), point(half, s1, top1));
+    // lateral esquerda
+    quad(point(-half, s0, top0), point(-half, s1, top1), point(-half, s1, bot1), point(-half, s0, bot0));
+  }
+
+  // Tampos das extremidades (fecham a seção no pé do viaduto).
+  const first = stations[0];
+  const last = stations[stations.length - 1];
+  const cap = (station, flip) => {
+    const top = station.y + yOffset + height;
+    const bot = station.y + yOffset;
+    const a = point(-half, station.s, top);
+    const b = point(half, station.s, top);
+    const c = point(half, station.s, bot);
+    const d = point(-half, station.s, bot);
+    if (flip) quad(d, c, b, a);
+    else quad(a, b, c, d);
+  };
+  cap(first, false);
+  cap(last, true);
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return paintGeometry(geometry, color);
+}
+
 // Junta várias peças em uma única malha (1 draw call) e descarta os rascunhos.
 export function mergeToMesh(geometries, material, name = '') {
   const merged = mergeGeometries(geometries);

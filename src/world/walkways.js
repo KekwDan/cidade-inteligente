@@ -7,24 +7,36 @@ const DECK_WIDTH = 3.2;
 
 // Passarelas elevadas conectando quarteirões estratégicos do centro tecnológico
 // e área comercial, com pilares apoiados exatamente sobre as calçadas.
+export function findWalkwaySpecs(layout) {
+  return findBridgeSpecs(layout);
+}
+
 function findBridgeSpecs(layout) {
-  const byId = new Map(layout.blocks.map((b) => [b.id, b]));
+  const blockAt = (x, z) =>
+    layout.blocks.find(
+      (block) =>
+        !block.eastBank &&
+        x >= block.minX &&
+        x <= block.maxX &&
+        z >= block.minZ &&
+        z <= block.maxZ,
+    );
+
+  // Pares de pontos (um dentro de cada quarteirão) que devem ser ligados por
+  // passarela. Os blocos são resolvidos por coordenada, sem ids fixos: a malha
+  // pode mudar de seed sem que a passarela aponte para o quarteirão errado.
   const pairs = [
-    // Ligando núcleo tecnológico sobre a Avenida Central (x = 3.4)
-    { a: 7, b: 24, axis: 'x', coord: -18, color: PALETTE.cyan },
-    { a: 13, b: 25, axis: 'x', coord: 28, color: PALETTE.teal },
-    // Ligando o setor comercial ao núcleo e entre quadras comerciais
-    { a: 24, b: 26, axis: 'x', coord: -6, color: PALETTE.cyan },
-    { a: 28, b: 29, axis: 'x', coord: 88, color: PALETTE.amber },
-    // Ligação norte-sul sobre rua transversal do comércio
-    { a: 25, b: 29, axis: 'z', coord: 46, color: PALETTE.teal },
+    { a: [-70, 44], b: [9, 44], axis: 'x', color: PALETTE.cyan },
+    { a: [42, 44], b: [42, 96], axis: 'z', color: PALETTE.teal },
+    { a: [-70, 100], b: [9, 100], axis: 'x', color: PALETTE.amber },
+    { a: [-120, -110], b: [-120, -50], axis: 'z', color: PALETTE.cyan },
   ];
 
   const specs = [];
   for (const pair of pairs) {
-    const ba = byId.get(pair.a);
-    const bb = byId.get(pair.b);
-    if (!ba || !bb) continue;
+    const ba = blockAt(...pair.a);
+    const bb = blockAt(...pair.b);
+    if (!ba || !bb || ba === bb) continue;
 
     if (pair.axis === 'x') {
       const left = ba.centerX < bb.centerX ? ba : bb;
@@ -33,7 +45,7 @@ function findBridgeSpecs(layout) {
       const x1 = left.maxX - 1.6;
       const x2 = right.minX + 1.6;
       const z = THREE.MathUtils.clamp(
-        pair.coord,
+        pair.a[1],
         Math.max(left.minZ, right.minZ) + 6,
         Math.min(left.maxZ, right.maxZ) - 6,
       );
@@ -46,7 +58,7 @@ function findBridgeSpecs(layout) {
       const z1 = north.maxZ - 1.6;
       const z2 = south.minZ + 1.6;
       const x = THREE.MathUtils.clamp(
-        pair.coord,
+        pair.a[0],
         Math.max(north.minX, south.minX) + 6,
         Math.min(north.maxX, south.maxX) - 6,
       );

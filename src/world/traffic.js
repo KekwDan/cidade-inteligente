@@ -254,8 +254,12 @@ function updateSignal(signal, delta) {
 
 function createVehicleFleet(layout, lighting) {
   const random = mulberry32(layout.config.seed + 515);
+  // A Avenida Central é o corredor do elevado: o tráfego dela corre sobre o
+  // tabuleiro (createViaduct). Mantê-lo também no nível do asfalto faria os
+  // carros atravessarem a rampa de acesso.
   const corridors = layout.streets
     .filter((street) => (street.kind === 'avenue' || street.kind === 'street') && street.to - street.from >= 60)
+    .filter((street) => !(street.axis === 'z' && Math.abs(street.offset) < 0.5))
     .sort((a, b) => (a.kind === 'avenue' ? -1 : 1) - (b.kind === 'avenue' ? -1 : 1))
     .slice(0, 14);
 
