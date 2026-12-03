@@ -259,6 +259,12 @@ export function createLighting(scene, renderer, extent) {
     return targetBlend >= 0.5 ? 'night' : 'day';
   }
 
+  // Fração contínua dia (0) -> noite (1), usada por efeitos que acompanham a
+  // transição (globo holográfico, onda de inundação, hoverboards).
+  function getBlend() {
+    return currentBlend;
+  }
+
   function update(delta) {
     if (Math.abs(currentBlend - targetBlend) > 0.0005) {
       const rate = 1 - Math.exp(-delta * 3.8);
@@ -278,6 +284,7 @@ export function createLighting(scene, renderer, extent) {
     registerWater,
     setMode,
     getMode,
+    getBlend,
     update,
     syncNow: () => applyBlend(currentBlend),
   };

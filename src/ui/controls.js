@@ -1,8 +1,10 @@
 import { CAMERA_PRESETS } from '../config.js';
 
-export function createControlsUI({ onSelectPreset, onToggleTheme, initialMode = 'day' }) {
+export function createControlsUI({ onSelectPreset, onToggleTheme, onTriggerFlood, initialMode = 'day' }) {
   const container = document.querySelector('#ui-panel');
-  if (!container) return { setActivePreset: () => {}, setTheme: () => {} };
+  if (!container) {
+    return { setActivePreset: () => {}, setTheme: () => {}, setFloodActive: () => {} };
+  }
 
   const sectorKeys = Object.keys(CAMERA_PRESETS);
   const buttons = new Map();
@@ -46,8 +48,29 @@ export function createControlsUI({ onSelectPreset, onToggleTheme, initialMode = 
     onToggleTheme(next);
   });
 
+  // Onda de inundação: dispara o ciclo surge -> alagamento -> drenagem.
+  const floodBtn = document.createElement('button');
+  floodBtn.type = 'button';
+  floodBtn.id = 'flood-toggle';
+  floodBtn.className = 'ui-btn ui-flood-btn';
+  floodBtn.textContent = 'Onda de Inundação';
+  container.appendChild(floodBtn);
+
+  let floodActive = false;
+  floodBtn.addEventListener('click', () => {
+    if (floodActive) return;
+    onTriggerFlood?.();
+  });
+
+  function setFloodActive(active) {
+    if (active === floodActive) return;
+    floodActive = active;
+    floodBtn.classList.toggle('is-active', active);
+    floodBtn.textContent = active ? 'Inundação em curso…' : 'Onda de Inundação';
+  }
+
   setActivePreset('overview');
   setTheme(initialMode);
 
-  return { setActivePreset, setTheme };
+  return { setActivePreset, setTheme, setFloodActive };
 }

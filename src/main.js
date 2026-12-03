@@ -25,6 +25,9 @@ import { createTrafficNetwork } from './world/traffic.js';
 import { createSkyTraffic } from './world/skyTraffic.js';
 import { createHolograms } from './world/holograms.js';
 import { createHyperloop } from './world/hyperloop.js';
+import { createHoverboards } from './world/hoverboards.js';
+import { createSkyGlobe } from './world/skyGlobe.js';
+import { createFloodSystem } from './world/flood.js';
 import { createControlsUI } from './ui/controls.js';
 
 const canvas = document.querySelector('#scene');
@@ -86,12 +89,23 @@ scene.add(skyTraffic.group);
 const holograms = createHolograms(layout, lighting);
 scene.add(holograms.group);
 
+// Pilotos em hoverboards pelas calçadas e globo holográfico do céu.
+const hoverboards = createHoverboards(layout, lighting);
+scene.add(hoverboards.group);
+const skyGlobe = createSkyGlobe(layout, lighting);
+scene.add(skyGlobe.group);
+
+// Onda de inundação e drenagem (acionada pelo painel da UI).
+const flood = createFloodSystem({ layout, coast, lighting, textures });
+scene.add(flood.group);
+
 lighting.syncNow();
 
 const ui = createControlsUI({
   initialMode: 'day',
   onSelectPreset: (presetKey) => setup.focusPreset(presetKey),
   onToggleTheme: (mode) => lighting.setMode(mode),
+  onTriggerFlood: () => flood.trigger(),
 });
 
 let lastTime = performance.now();
@@ -113,6 +127,10 @@ renderer.setAnimationLoop(() => {
   skyTraffic.update(delta);
   holograms.update(delta);
   hyperloop.update(delta);
+  hoverboards.update(delta);
+  skyGlobe.update(delta);
+  flood.update(delta);
+  ui.setFloodActive(flood.isActive());
   lighting.update(delta);
   setup.update(delta);
 
@@ -133,6 +151,9 @@ window.__cidade = {
   skyTraffic,
   holograms,
   hyperloop,
+  hoverboards,
+  skyGlobe,
+  flood,
   orla,
   amusement,
   landmarks,

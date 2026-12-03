@@ -414,5 +414,5 @@ export function createCoast(textures, lighting, scene) {
     }
   };
 
-  return { group, update };
+  return { group, update, water, foam: foamMesh, baseWaterY: WATER_Y };
 }
