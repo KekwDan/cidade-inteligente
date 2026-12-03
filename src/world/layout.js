@@ -19,14 +19,21 @@ const HORIZONTAL = [
   { offset: 0, width: 10, kind: 'street' },
   { offset: 80, width: 10, kind: 'street' },
   { offset: 160, width: 16, kind: 'avenue' }, // Avenida do Porto -> ponte
-  { offset: 216, width: 10, kind: 'street' },
+  { offset: 216, width: 10, kind: 'street', to: 279 }, // desce até o cais do canal
 ];
 
-// Malha da margem leste do canal, conectada pela ponte estaiada. A via
-// marginal começa exatamente no pé da rampa da ponte (x = 353) e desce até o
-// fim do bairro: a ponte entrega o tráfego numa rua real, não no gramado.
-const EAST_VERTICAL = [{ offset: 360, width: 14, kind: 'street', from: 160, to: 260 }];
-const EAST_HORIZONTAL = [{ offset: 216, width: 10, kind: 'street' }];
+// Malha da margem leste do canal, conectada pela ponte estaiada. O eixo da
+// ponte desce até a praia, a Rua do Cais corre junto ao canal e a Rua da Praia
+// fecha o bairro no sul: as três vias se encontram, então nenhuma rua termina
+// em fundo de quadra nem no gramado.
+const EAST_VERTICAL = [
+  { offset: 322, width: 9, kind: 'street', from: 221, to: 267 }, // Rua do Cais
+  { offset: 360, width: 14, kind: 'street', from: 160, to: 267 }, // eixo da ponte
+];
+const EAST_HORIZONTAL = [
+  { offset: 216, width: 10, kind: 'street', from: 317.5, to: 420 }, // interna -> orla leste
+  { offset: 263.5, width: 7, kind: 'street', from: 317.5, to: 367 }, // Rua da Praia
+];
 
 // Canal de maré no sudeste da ilha, entre o aeroporto (norte) e a margem
 // leste (sul). A ponte estaiada o transpõe no eixo da Avenida do Porto.
@@ -47,7 +54,7 @@ export const BRIDGE = {
 };
 
 // Bairro da margem leste: quadras reais servidas pela rua da ponte.
-export const EAST_BANK = { minX: 322, maxX: 398, minZ: 168, maxZ: 260 };
+export const EAST_BANK = { minX: 322, maxX: 398, minZ: 168, maxZ: 264 };
 
 // Marcos urbanos ancorados em coordenadas, resolvidos para o quarteirão que
 // os contém — sem depender da ordem em que a malha foi fatiada.
@@ -152,7 +159,12 @@ export function createLayout(config = CITY) {
   const blocks = [];
 
   const verticals = VERTICAL.map((street) => ({ ...street, axis: 'z', from: minZ, to: maxZ }));
-  const horizontals = HORIZONTAL.map((street) => ({ ...street, axis: 'x', from: minX, to: maxX }));
+  const horizontals = HORIZONTAL.map((street) => ({
+    ...street,
+    axis: 'x',
+    from: minX,
+    to: street.to ?? maxX,
+  }));
 
   // --- Eixos que saem da malha ------------------------------------------
   const southTheta = Math.PI / 2;
@@ -229,8 +241,12 @@ export function createLayout(config = CITY) {
   }
 
   // --- Quarteirões da margem leste ---------------------------------------
-  const eastColumns = [EAST_BANK.minX, ...EAST_VERTICAL.map((street) => street.offset), EAST_BANK.maxX];
-  const eastRows = [EAST_BANK.minZ, ...EAST_HORIZONTAL.map((street) => street.offset), EAST_BANK.maxZ];
+  const eastColumns = [
+    ...new Set([EAST_BANK.minX, ...EAST_VERTICAL.map((street) => street.offset), EAST_BANK.maxX]),
+  ].sort((a, b) => a - b);
+  const eastRows = [
+    ...new Set([EAST_BANK.minZ, ...EAST_HORIZONTAL.map((street) => street.offset), EAST_BANK.maxZ]),
+  ].sort((a, b) => a - b);
 
   for (let c = 0; c < eastColumns.length - 1; c += 1) {
     for (let r = 0; r < eastRows.length - 1; r += 1) {
@@ -283,8 +299,8 @@ export function createLayout(config = CITY) {
       offset: street.offset,
       width: street.width,
       kind: street.kind,
-      from: EAST_BANK.minX,
-      to: EAST_BANK.maxX,
+      from: street.from ?? EAST_BANK.minX,
+      to: street.to ?? EAST_BANK.maxX,
     });
   }
 
@@ -405,31 +421,41 @@ export function createLayout(config = CITY) {
 
   // --- Travessias de pedestres: duas por aproximação de cruzamento -------
   const crossings = [];
+  const covers = (street, at) => {
+    const from = Math.min(street.from, street.to);
+    const to = Math.max(street.from, street.to);
+    return at >= from - 0.01 && at <= to + 0.01;
+  };
   for (const node of intersections) {
+    // A rua é eleita pela largura e pelo trecho que realmente contém o nó: há
+    // eixos repetidos (z = 216) em setores diferentes.
     const vStreet = streets.find(
-      (s) => s.axis === 'z' && Math.abs(s.offset - node.x) < 0.5 && s.width === node.w,
+      (s) =>
+        s.axis === 'z' &&
+        Math.abs(s.offset - node.x) < 0.5 &&
+        s.width === node.w &&
+        covers(s, node.z),
     );
     const hStreet = streets.find(
-      (s) => s.axis === 'x' && Math.abs(s.offset - node.z) < 0.5 && s.width === node.d,
+      (s) =>
+        s.axis === 'x' &&
+        Math.abs(s.offset - node.z) < 0.5 &&
+        s.width === node.d &&
+        covers(s, node.x),
     );
     if (vStreet && node.d >= 5.5) {
       for (const dir of [-1, 1]) {
-        crossings.push({
-          axis: 'z',
-          offset: vStreet.offset,
-          at: node.z + dir * (node.d / 2 + 3.4),
-          width: vStreet.width,
-        });
+        const at = node.z + dir * (node.d / 2 + 3.4);
+        // Faixa só entra no asfalto: junções em T não pintam listras no gramado.
+        if (!covers(vStreet, at)) continue;
+        crossings.push({ axis: 'z', offset: vStreet.offset, at, width: vStreet.width });
       }
     }
     if (hStreet && node.w >= 5.5) {
       for (const dir of [-1, 1]) {
-        crossings.push({
-          axis: 'x',
-          offset: hStreet.offset,
-          at: node.x + dir * (node.w / 2 + 3.4),
-          width: hStreet.width,
-        });
+        const at = node.x + dir * (node.w / 2 + 3.4);
+        if (!covers(hStreet, at)) continue;
+        crossings.push({ axis: 'x', offset: hStreet.offset, at, width: hStreet.width });
       }
     }
   }

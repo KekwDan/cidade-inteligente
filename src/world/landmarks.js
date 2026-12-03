@@ -423,9 +423,12 @@ function buildCanalAndBridge(layout, base, group, materials, random, lighting) {
   // Cabeceira norte do canal.
   add(stone, boxAt(canal.maxX - canal.minX, 0.7, 3.4, canalCx, base + 0.35, canal.minZ), '#c9bda4');
 
-  // Passeio público dos dois lados do canal (sob a ponte incluído).
+  // Passeio público dos dois lados do canal (sob a ponte incluído). O cais
+  // leste estreita junto à Rua do Cais para a via correr à beira d'água.
   add(stone, boxAt(9, 0.18, span, canal.minX - 4.5, base + 0.05, cz), '#d4c9b2');
-  add(stone, boxAt(7.5, 0.18, span, canal.maxX + 3.75, base + 0.05, cz), '#d4c9b2');
+  add(stone, boxAt(3.5, 0.18, span, canal.maxX + 1.75, base + 0.05, cz), '#d4c9b2');
+  // Largo do cais em frente à quadra da margem leste, ao norte da rua.
+  add(stone, boxAt(9, 0.18, 43, canal.maxX + 4.5, base + 0.05, 189.5), '#d9cdb6');
   for (const run of [
     { x: canal.minX - 1.6, color: '#f2ede0' },
     { x: canal.maxX + 1.6, color: '#f2ede0' },
@@ -714,7 +717,7 @@ export function createLandmarks(layout, textures, lighting) {
   const bank = layout.landmarks.eastBank;
   createPalms(
     [
-      { x: canal.maxX + 4.5, z0: canal.minZ + 26, z1: canal.maxZ - 16, count: 6 },
+      { x: canal.maxX + 2.3, z0: canal.minZ + 26, z1: canal.maxZ - 16, count: 6 },
       { x: bank.minX + 8, z0: bank.minZ + 14, z1: bank.maxZ - 14, count: 6 },
       { x: canal.minX - 5, z0: canal.minZ + 30, z1: canal.maxZ - 18, count: 5 },
     ],

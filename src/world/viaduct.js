@@ -3,6 +3,8 @@ import { PALETTE } from '../config.js';
 import { boxAt, createInstancedMesh, mergeToMesh, paintGeometry, profileSweep } from '../lib/geometry.js';
 import { mulberry32 } from '../lib/random.js';
 import { findWalkwaySpecs } from './walkways.js';
+import { createClosedPath } from '../lib/path.js';
+import { ROAD_Y } from './roads.js';
 
 // Elevado da Avenida Central. Tabuleiro, rampas, muretas e guarda-corpos são
 // varridos sobre um único perfil de altura: a pista nasce no asfalto, sobe sem
@@ -252,19 +254,110 @@ export function createViaduct(layout, lighting) {
     null,
   ).geometry;
 
-  const cars = [];
-  const buses = [];
-  for (let i = 0; i < 26; i += 1) {
-    const record = {
-      offset: i / 26 + random() * 0.02,
-      dir: i % 2 === 0 ? 1 : -1,
-      lane: i % 2 === 0 ? 2.9 : -2.9,
-      speed: 0.05 + random() * 0.03,
-      color: ['#e4ecf4', '#f2c14e', '#d9694f', '#2fb3b0', '#3e5266', '#f4efe6'][i % 6],
-    };
-    if (i % 6 === 0) buses.push(record);
-    else cars.push(record);
+  // --- Circuitos fechados: tabuleiro + avenida térrea ---------------------
+  // O carro desce a rampa, continua na avenida, faz o retorno em U e volta a
+  // subir. O fim da pista elevada deixou de ser o fim da rota: nada é
+  // teleportado, escondido ou reiniciado no meio do caminho.
+  const LANE_A = 2.2;
+  const LANE_B = 4.4;
+  const DECK_LANE = 2.9;
+  const TURN_SOUTH_A = FOOT_END + 2.5;
+  const TURN_SOUTH_B = FOOT_END + 3.5;
+  const TURN_NORTH_A = FOOT_START - 22;
+  const TURN_NORTH_B = FOOT_START - 20;
+
+  function deckRun(points, fromZ, toZ, laneX) {
+    const step = toZ > fromZ ? 2 : -2;
+    for (let z = fromZ; step > 0 ? z <= toZ : z >= toZ; z += step) {
+      points.push({ x: x + laneX, y: heightAt(z), z });
+    }
   }
+
+  const pointsA = [];
+  deckRun(pointsA, FOOT_START, FOOT_END, DECK_LANE);
+  for (let k = 1; k <= 8; k += 1) {
+    const t = k / 8;
+    pointsA.push({
+      x: x + DECK_LANE + (LANE_A - DECK_LANE) * t,
+      y: ROAD_Y,
+      z: FOOT_END + (TURN_SOUTH_A - FOOT_END) * t,
+    });
+  }
+  for (let k = 1; k <= 16; k += 1) {
+    const phi = (k / 16) * Math.PI;
+    pointsA.push({ x: x + LANE_A * Math.cos(phi), y: ROAD_Y, z: TURN_SOUTH_A + LANE_A * Math.sin(phi) });
+  }
+  for (let z = TURN_SOUTH_A; z > TURN_NORTH_A; z -= 2) {
+    pointsA.push({ x: x - LANE_A, y: ROAD_Y, z });
+  }
+  for (let k = 1; k <= 16; k += 1) {
+    const phi = (k / 16) * Math.PI;
+    pointsA.push({ x: x - LANE_A * Math.cos(phi), y: ROAD_Y, z: TURN_NORTH_A - LANE_A * Math.sin(phi) });
+  }
+  for (let z = TURN_NORTH_A; z < FOOT_START - 1; z += 2) {
+    pointsA.push({ x: x + LANE_A, y: ROAD_Y, z });
+  }
+
+  const pointsB = [];
+  deckRun(pointsB, FOOT_END, FOOT_START, -DECK_LANE);
+  for (let k = 1; k <= 8; k += 1) {
+    const t = k / 8;
+    pointsB.push({
+      x: x - DECK_LANE + (-LANE_B + DECK_LANE) * t,
+      y: ROAD_Y,
+      z: FOOT_END - 3.5 * t,
+    });
+  }
+  for (let z = FOOT_END - 3.5; z > TURN_NORTH_B; z -= 2) {
+    pointsB.push({ x: x - LANE_B, y: ROAD_Y, z });
+  }
+  for (let k = 1; k <= 16; k += 1) {
+    const phi = (k / 16) * Math.PI;
+    pointsB.push({ x: x - LANE_B * Math.cos(phi), y: ROAD_Y, z: TURN_NORTH_B - LANE_B * Math.sin(phi) });
+  }
+  for (let z = TURN_NORTH_B; z < TURN_SOUTH_B; z += 2) {
+    pointsB.push({ x: x + LANE_B, y: ROAD_Y, z });
+  }
+  for (let k = 1; k <= 16; k += 1) {
+    const phi = (k / 16) * Math.PI;
+    pointsB.push({ x: x + LANE_B * Math.cos(phi), y: ROAD_Y, z: TURN_SOUTH_B + LANE_B * Math.sin(phi) });
+  }
+  for (let z = TURN_SOUTH_B; z > FOOT_END + 0.5; z -= 1) {
+    pointsB.push({ x: x - LANE_B, y: ROAD_Y, z });
+  }
+  for (let k = 1; k <= 8; k += 1) {
+    const t = k / 8;
+    pointsB.push({
+      x: x - LANE_B + (LANE_B - DECK_LANE) * t,
+      y: ROAD_Y,
+      z: FOOT_END + 0.5 - 0.5 * t,
+    });
+  }
+
+  const circuits = [
+    { path: createClosedPath(pointsA), cars: [], buses: [] },
+    { path: createClosedPath(pointsB), cars: [], buses: [] },
+  ];
+  for (const circuit of circuits) {
+    for (let i = 0; i < 13; i += 1) {
+      const record = {
+        progress: (i / 13) * circuit.path.length,
+        color: ['#e4ecf4', '#f2c14e', '#d9694f', '#2fb3b0', '#3e5266', '#f4efe6'][i % 6],
+        slot: 0,
+      };
+      if (i % 5 === 4) circuit.buses.push(record);
+      else circuit.cars.push(record);
+    }
+  }
+
+  const cars = circuits.flatMap((circuit) => circuit.cars);
+  const buses = circuits.flatMap((circuit) => circuit.buses);
+  cars.forEach((car, index) => {
+    car.slot = index;
+  });
+  buses.forEach((bus, index) => {
+    bus.slot = index;
+  });
 
   const carMesh = createInstancedMesh(
     carGeo,
@@ -285,35 +378,28 @@ export function createViaduct(layout, lighting) {
   group.add(carMesh, busMesh);
 
   const dummy = new THREE.Object3D();
-  const forward = new THREE.Vector3();
-  const quaternion = new THREE.Quaternion();
-  const AXIS_Z = new THREE.Vector3(0, 0, 1);
-  const routeLength = FOOT_END - FOOT_START;
-  let elapsed = 0;
+  dummy.rotation.order = 'YXZ';
+  const pose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
+  const SPEED = 11.5;
 
-  function place(mesh, list, lift) {
-    for (let i = 0; i < list.length; i += 1) {
-      const car = list[i];
-      const t = (((car.offset + elapsed * car.speed * car.dir) % 1) + 1) % 1;
-      const z = car.dir > 0 ? FOOT_START + t * routeLength : FOOT_END - t * routeLength;
-      const y = heightAt(z);
-      const lookZ = THREE.MathUtils.clamp(z + car.dir * 0.9, FOOT_START, FOOT_END);
-      forward.set(0, heightAt(lookZ) - y, car.dir * 0.9).normalize();
-      quaternion.setFromUnitVectors(AXIS_Z, forward);
-
-      dummy.position.set(x + car.lane, y - lift, z);
-      dummy.quaternion.copy(quaternion);
+  function placeCircuit(mesh, circuit, records, delta) {
+    for (const record of records) {
+      record.progress = (record.progress + SPEED * delta) % circuit.path.length;
+      circuit.path.at(record.progress, pose);
+      dummy.position.set(pose.x, pose.y - 0.085, pose.z);
+      dummy.rotation.set(pose.pitch, pose.yaw, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
+      mesh.setMatrixAt(record.slot, dummy.matrix);
     }
     mesh.instanceMatrix.needsUpdate = true;
   }
 
   function update(delta) {
-    elapsed += delta;
-    place(carMesh, cars, 0.085);
-    place(busMesh, buses, 0.08);
+    for (const circuit of circuits) {
+      placeCircuit(carMesh, circuit, circuit.cars, delta);
+      placeCircuit(busMesh, circuit, circuit.buses, delta);
+    }
   }
 
   update(0);

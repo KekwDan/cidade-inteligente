@@ -42,7 +42,7 @@ const ROUTES = [
   },
 ];
 
-function buildVehicleGeometries() {
+export function buildFlyingCarGeometries() {
   const body = mergeToMesh(
     [
       // Fuselagem compacta em pílula achatada.
@@ -88,7 +88,7 @@ export function createSkyTraffic(layout, lighting) {
     return { ...route, curve, length: curve.getLength() };
   });
 
-  const { body, glow } = buildVehicleGeometries();
+  const { body, glow } = buildFlyingCarGeometries();
   const bodyMat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
     roughness: 0.24,

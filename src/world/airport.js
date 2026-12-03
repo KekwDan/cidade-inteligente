@@ -181,7 +181,9 @@ export function createAirport(layout, textures, lighting) {
     addAsphalt(runwayX - taxiX, 9, (runwayX + taxiX) / 2, cz);
   }
   addAsphalt(28, 108, 160, 0);
-  addAsphalt(14, 24, gate.x + 8, gate.z);
+  // Via do portão: do acesso até o pátio do terminal, sem trecho morto no meio
+  // do gramado (antes ela parava 14 m antes do pátio).
+  addAsphalt(14, 38, gate.x + 8, gate.z + 7);
 
   const asphaltMesh = mergeToMesh(
     asphaltPieces,
