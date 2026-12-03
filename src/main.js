@@ -29,6 +29,7 @@ import { createHyperloop } from './world/hyperloop.js';
 import { createHoverboards } from './world/hoverboards.js';
 import { createSkyGlobe } from './world/skyGlobe.js';
 import { createSkyBillboard } from './world/skyBillboard.js';
+import { createChase } from './world/chase.js';
 import { createFloodSystem } from './world/flood.js';
 import { planVertiports, createVertiports } from './world/vertiports.js';
 import { createControlsUI } from './ui/controls.js';
@@ -112,6 +113,10 @@ scene.add(skyGlobe.group);
 const skyBillboard = createSkyBillboard(layout, lighting, renderer);
 scene.add(skyBillboard.group);
 
+// Perseguição aérea ligada ao outdoor: fugitivo + 3 viaturas em loop fechado.
+const chase = createChase(layout, lighting);
+scene.add(chase.group);
+
 // Onda de inundação e drenagem (acionada pelo painel da UI).
 const flood = createFloodSystem({ layout, coast, lighting, textures });
 scene.add(flood.group);
@@ -151,6 +156,7 @@ renderer.setAnimationLoop(() => {
   hoverboards.update(delta);
   skyGlobe.update(delta);
   skyBillboard.update(delta);
+  chase.update(delta);
   flood.update(delta);
   vertiports.update(delta);
   ui.setFloodActive(flood.isActive());
@@ -177,6 +183,7 @@ window.__cidade = {
   hoverboards,
   skyGlobe,
   skyBillboard,
+  chase,
   flood,
   vertiports,
   airportBypass,
